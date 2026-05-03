@@ -1,0 +1,44 @@
+---
+import BaseLayout from './BaseLayout.astro';
+
+type Props = {
+  section: string;
+  title?: string;
+};
+
+const { section, title = '管理后台 | pic.js.gripe' } = Astro.props;
+---
+<BaseLayout title={title} description="pic.js.gripe admin console." canonicalPath={`/admin${section === 'dashboard' ? '' : `/${section}`}`} noindex={true} page="admin">
+  <main class="admin-app" id="main-content" data-app data-page="admin" data-admin-section={section}>
+    <aside class="admin-rail pixel-panel" aria-label="后台导航">
+      <a class="brand-lockup rail-brand" href="/admin" aria-label="pic.js.gripe">
+        <img class="brand-mark pixel-art" src="/brand/favicon.png" alt="" />
+        <span data-i18n="brand">pic.js.gripe</span>
+      </a>
+      <nav class="rail-nav">
+        <a href="/admin" data-section-link="dashboard" data-i18n="dashboard">仪表盘</a>
+        <a href="/admin/images" data-section-link="images" data-i18n="images">图片</a>
+        <a href="/admin/settings/site" data-section-link="settings/site" data-i18n="siteSettings">站点</a>
+        <a href="/admin/settings/captcha" data-section-link="settings/captcha" data-i18n="captcha">验证</a>
+        <a href="/admin/settings/telegram" data-section-link="settings/telegram" data-i18n="telegram">Telegram</a>
+        <a href="/admin/settings/cdn" data-section-link="settings/cdn" data-i18n="cdn">CDN</a>
+        <a href="/admin/account" data-section-link="account" data-i18n="account">账号</a>
+      </nav>
+      <form method="post" action="/admin/logout" data-logout-form>
+        <input type="hidden" name="csrf_token" data-csrf-token />
+        <button class="ghost-btn" type="submit" data-i18n="logout">退出</button>
+      </form>
+    </aside>
+
+    <section class="admin-main">
+      <header class="admin-head">
+        <div>
+          <p class="eyebrow" id="admin-kicker">ADMIN</p>
+          <h1 id="admin-title">后台管理</h1>
+        </div>
+        <div class="status-chip" id="admin-status" role="status">LOADING</div>
+      </header>
+      <div id="admin-view"></div>
+    </section>
+  </main>
+</BaseLayout>

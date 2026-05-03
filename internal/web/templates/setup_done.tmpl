@@ -1,0 +1,19 @@
+{{define "setup_done"}}
+{{template "public_head" .}}
+<section class="hero-card narrow">
+  <div class="card card-lg stack">
+    <div>
+      <h1>{{t .Lang "setup_done"}}</h1>
+      <p class="muted">{{t .Lang "setup_done_desc"}}</p>
+    </div>
+    <div class="kv-grid">
+      <div class="kv"><span>{{t .Lang "setup_created_account"}}</span><strong>{{.GeneratedAdminUsername}}</strong></div>
+    </div>
+    <div class="row gap-sm wrap">
+      <a class="btn btn-primary" href="/admin/login"><i class="bi bi-box-arrow-in-right"></i><span>{{t .Lang "go_admin_login"}}</span></a>
+      <a class="btn btn-ghost" href="/"><i class="bi bi-house"></i><span>{{t .Lang "back_home"}}</span></a>
+    </div>
+  </div>
+</section>
+{{template "public_foot" .}}
+{{end}}

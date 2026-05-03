@@ -1,0 +1,48 @@
+{{define "admin_images"}}
+{{template "admin_header" .}}
+<section class="stack">
+  <div class="card">
+    <form method="get" action="/admin/images" class="row gap-sm wrap">
+      <input class="grow" type="search" name="q" value="{{.Query}}" placeholder="{{t .Lang "search_images"}}">
+      <button class="btn btn-primary" type="submit">{{t .Lang "filter"}}</button>
+    </form>
+  </div>
+
+  <div class="card stack">
+    <div class="row between center wrap">
+      <div class="muted small">{{t .Lang "page_label"}} {{.Page}} / {{.TotalPages}} · {{t .Lang "image_total"}} {{.Total}}</div>
+      <div class="pager">{{if .HasPrev}}<a class="btn btn-ghost" href="{{.PrevPageURL}}">{{t .Lang "previous_page"}}</a>{{end}}{{if .HasNext}}<a class="btn btn-ghost" href="{{.NextPageURL}}">{{t .Lang "next_page"}}</a>{{end}}</div>
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>{{t .Lang "preview"}}</th><th>{{t .Lang "file"}}</th><th>{{t .Lang "policy"}}</th><th>{{t .Lang "status"}}</th><th>{{t .Lang "created_at"}}</th><th></th></tr></thead>
+        <tbody>
+        {{range .Images}}
+        <tr>
+          <td><img class="thumb" src="/file/{{.ID}}" alt="{{.OriginalFilename}}"></td>
+          <td>
+            <div><strong>{{.OriginalFilename}}</strong></div>
+            <div class="muted small"><code>{{.ID}}</code> · {{fmtBytes .SizeBytes}}</div>
+          </td>
+          <td>
+            <div>{{geoSummary $.Lang .}}</div>
+            <div class="muted small">{{sensitiveSummary $.Lang .}} · {{t $.Lang "hotlink_policy"}}: {{.HotlinkPolicy}}</div>
+          </td>
+          <td>{{if .DeletedAt}}{{t $.Lang "deleted"}}{{else}}{{t $.Lang "normal"}}{{end}}</td>
+          <td>{{fmtTime .CreatedAt}}</td>
+          <td><a class="btn btn-ghost" href="/admin/images/{{.ID}}">{{t $.Lang "edit"}}</a></td>
+        </tr>
+        {{else}}
+        <tr><td colspan="6" class="muted">{{t .Lang "no_matching_images"}}</td></tr>
+        {{end}}
+        </tbody>
+      </table>
+    </div>
+    <div class="row between center wrap">
+      <div class="muted small">{{t .Lang "page_label"}} {{.Page}} / {{.TotalPages}}</div>
+      <div class="pager">{{if .HasPrev}}<a class="btn btn-ghost" href="{{.PrevPageURL}}">{{t .Lang "previous_page"}}</a>{{end}}{{if .HasNext}}<a class="btn btn-ghost" href="{{.NextPageURL}}">{{t .Lang "next_page"}}</a>{{end}}</div>
+    </div>
+  </div>
+</section>
+{{template "admin_footer" .}}
+{{end}}

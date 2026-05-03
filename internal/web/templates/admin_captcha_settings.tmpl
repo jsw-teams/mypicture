@@ -1,0 +1,27 @@
+{{define "admin_captcha_settings"}}
+{{template "admin_header" .}}
+<section class="card">
+  <h1>{{t .Lang "captcha"}}</h1>
+  <form method="post" action="/admin/settings/captcha" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label class="checkbox"><input type="checkbox" name="enabled" {{if .CaptchaSettings.Enabled}}checked{{end}}> {{t .Lang "enable_upload_captcha"}}</label>
+    <div class="form-grid">
+      <label>{{t .Lang "verification_provider"}}
+        <select name="provider">
+          <option value="turnstile" {{if eq .CaptchaSettings.Provider "turnstile"}}selected{{end}}>Cloudflare Turnstile</option>
+          <option value="recaptcha" {{if eq .CaptchaSettings.Provider "recaptcha"}}selected{{end}}>Google reCAPTCHA</option>
+          <option value="hcaptcha" {{if eq .CaptchaSettings.Provider "hcaptcha"}}selected{{end}}>hCaptcha</option>
+        </select>
+      </label>
+      <label>Site Key
+        <input type="text" name="site_key" value="{{.CaptchaSettings.SiteKey}}">
+      </label>
+    </div>
+    <label>Secret Key
+      <input type="password" name="secret_key" value="{{.CaptchaSettings.SecretKey}}">
+    </label>
+    <button class="btn btn-primary" type="submit">{{t .Lang "save_captcha"}}</button>
+  </form>
+</section>
+{{template "admin_footer" .}}
+{{end}}

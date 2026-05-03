@@ -1,0 +1,22 @@
+[Unit]
+Description=Mypicture image hosting service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=mypicture
+Group=mypicture
+WorkingDirectory=/opt/mypicture
+ExecStart=/opt/mypicture/bin/mypicture -config /etc/mypicture/config.json
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/mypicture /etc/mypicture
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target

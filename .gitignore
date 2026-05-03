@@ -1,0 +1,10 @@
+bin/
+configs/config.json
+data/
+frontend/.astro/
+frontend/dist/
+frontend/node_modules/
+/tmp/
+*.db
+*.db-*
+*.log

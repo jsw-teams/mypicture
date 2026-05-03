@@ -1,0 +1,40 @@
+{{define "result"}}
+{{template "public_head" .}}
+<section class="stack">
+  <div class="card row between center wrap">
+    <div>
+      <h1>{{t .Lang "upload_result"}}</h1>
+      <p class="muted"><code>{{.BatchID}}</code></p>
+    </div>
+    <a class="btn btn-ghost" href="/">{{t .Lang "continue_upload"}}</a>
+  </div>
+
+  {{range .Images}}
+  <article class="card stack result-card">
+    <div class="row between center wrap">
+      <div>
+        <h2>{{.OriginalFilename}}</h2>
+        <p class="muted small">{{fmtBytes .SizeBytes}} · {{.MIMEType}}</p>
+      </div>
+      <a class="btn btn-ghost" href="/file/{{.ID}}" target="_blank" rel="noopener">{{t $.Lang "open_original"}}</a>
+    </div>
+    <div class="preview-shell">
+      <img class="result-preview" src="/file/{{.ID}}?preview=1" alt="{{.OriginalFilename}}">
+    </div>
+    <label>{{t $.Lang "link"}}
+      <div class="copy-row">
+        <input type="text" value="{{$.PublicBaseURL}}/file/{{.ID}}" readonly>
+        <button class="btn copy-btn" type="button" data-copy="{{$.PublicBaseURL}}/file/{{.ID}}">{{t $.Lang "copy_link"}}</button>
+      </div>
+    </label>
+    <label>{{t $.Lang "markdown_embed"}}
+      <div class="copy-row">
+        <input type="text" value="![{{.OriginalFilename}}]({{$.PublicBaseURL}}/file/{{.ID}})" readonly>
+        <button class="btn copy-btn" type="button" data-copy="![{{.OriginalFilename}}]({{$.PublicBaseURL}}/file/{{.ID}})">{{t $.Lang "copy_link"}}</button>
+      </div>
+    </label>
+  </article>
+  {{end}}
+</section>
+{{template "public_foot" .}}
+{{end}}

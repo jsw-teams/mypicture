@@ -1,0 +1,57 @@
+package config
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+)
+
+type Config struct {
+	BindAddr                string `json:"bind_addr"`
+	PublicBaseURL           string `json:"public_base_url"`
+	DatabaseDSN             string `json:"database_dsn"`
+	BootstrapToken          string `json:"bootstrap_token"`
+	TempDir                 string `json:"temp_dir"`
+	CacheDir                string `json:"cache_dir"`
+	SessionTTLHours         int    `json:"session_ttl_hours"`
+	DownloadCacheTTLMinutes int    `json:"download_cache_ttl_minutes"`
+	TGBotsBaseURL           string `json:"tgbots_base_url"`
+	FrontendDistDir         string `json:"frontend_dist_dir"`
+}
+
+func Load(path string) (Config, error) {
+	var cfg Config
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return cfg, err
+	}
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		return cfg, err
+	}
+	if cfg.BindAddr == "" {
+		cfg.BindAddr = ":8080"
+	}
+	if cfg.DatabaseDSN == "" {
+		return cfg, errors.New("database_dsn is required")
+	}
+	if cfg.BootstrapToken == "" {
+		return cfg, errors.New("bootstrap_token is required")
+	}
+	if cfg.TempDir == "" {
+		cfg.TempDir = filepath.Join("data", "tmp")
+	}
+	if cfg.CacheDir == "" {
+		cfg.CacheDir = filepath.Join("data", "cache")
+	}
+	if cfg.SessionTTLHours <= 0 {
+		cfg.SessionTTLHours = 24 * 7
+	}
+	if cfg.DownloadCacheTTLMinutes <= 0 {
+		cfg.DownloadCacheTTLMinutes = 30
+	}
+	if cfg.TGBotsBaseURL == "" {
+		cfg.TGBotsBaseURL = "https://gateway.js.gripe/api/v1/tgbots"
+	}
+	return cfg, nil
+}

@@ -1,0 +1,44 @@
+{{define "admin_cdn_settings"}}
+{{template "admin_header" .}}
+<section class="stack">
+  <div class="card stack gap-md">
+    <div>
+      <h1>CDN缓存设置</h1>
+      <p class="muted">公开图片文件流会返回 <code>Cloudflare-CDN-Cache-Control: s-maxage=300</code> 一类响应头。即时清理功能只有在 Cloudflare API 测试成功后才会启用。</p>
+    </div>
+    <form method="post" action="/admin/settings/cdn" class="stack gap-md">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <div class="form-grid">
+        <label><span class="checkbox checkbox-inline"><input type="checkbox" name="cache_enabled" {{if .Cloudflare.CacheEnabled}}checked{{end}}> <span>启用 CDN 缓存响应头</span></span></label>
+        <label>CDN缓存秒数
+          <input type="number" name="cache_ttl_seconds" min="60" max="86400" value="{{if gt .Cloudflare.CacheTTLSeconds 0}}{{.Cloudflare.CacheTTLSeconds}}{{else}}300{{end}}">
+        </label>
+      </div>
+      <div class="form-grid">
+        <label>Cloudflare Zone ID
+          <input type="text" name="zone_id" value="{{.Cloudflare.ZoneID}}" placeholder="例如 0123456789abcdef...">
+        </label>
+        <label>站点主机名
+          <input type="text" name="host" value="{{.Cloudflare.Host}}" placeholder="pic.js.gripe">
+        </label>
+      </div>
+      <label>Cloudflare API Token
+        <input type="text" name="api_token" value="{{maskSecret .Cloudflare.APIToken}}" placeholder="填写后先保存，再测试启用即时清理">
+      </label>
+      <div class="card subtle stack gap-sm">
+        <div><strong>即时清理状态：</strong>{{if .Cloudflare.PurgeEnabled}}<span class="badge badge-success">已启用</span>{{else}}<span class="badge">未启用</span>{{end}}</div>
+        <div class="muted small">最近测试：{{if .Cloudflare.LastTestAt}}{{.Cloudflare.LastTestAt.Format "2006-01-02 15:04:05 MST"}}{{else}}未测试{{end}}</div>
+        {{if .Cloudflare.LastTestStatus}}<div class="muted small">结果：{{.Cloudflare.LastTestStatus}} {{.Cloudflare.LastTestDetail}}</div>{{end}}
+      </div>
+      <div class="row gap-sm wrap">
+        <button class="btn btn-primary" type="submit">保存 CDN 设置</button>
+      </div>
+    </form>
+    <form method="post" action="/admin/settings/cdn/test" class="row gap-sm wrap">
+      <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+      <button class="btn btn-ghost" type="submit">测试并启用即时清理</button>
+    </form>
+  </div>
+</section>
+{{template "admin_footer" .}}
+{{end}}

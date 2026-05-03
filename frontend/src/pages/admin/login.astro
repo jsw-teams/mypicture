@@ -1,0 +1,36 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+---
+<BaseLayout
+  title="管理员登录 | pic.js.gripe"
+  description="pic.js.gripe 管理后台登录。"
+  canonicalPath="/admin/login"
+  noindex={true}
+  page="login"
+>
+  <main class="app-shell admin-auth" id="main-content" data-app data-page="login">
+    <section class="auth-grid">
+      <aside class="mascot-panel auth-mascot" aria-hidden="true">
+        <img class="mascot pixel-art" src="/brand/jsgripe-mascot-cutout.png" alt="" />
+        <div class="bubble">PIXEL CONTROL</div>
+      </aside>
+
+      <section class="pixel-panel login-panel" aria-labelledby="login-title">
+        <p class="eyebrow">ADMIN</p>
+        <h1 id="login-title" data-i18n="loginTitle">管理员登录</h1>
+        <div class="alert hidden" id="login-message" role="alert"></div>
+        <form class="pixel-form" method="post" action="/admin/login" autocomplete="on">
+          <label>
+            <span data-i18n="username">用户名</span>
+            <input name="username" autocomplete="username" required />
+          </label>
+          <label>
+            <span data-i18n="password">密码</span>
+            <input name="password" type="password" autocomplete="current-password" required />
+          </label>
+          <button class="submit-btn" type="submit" data-i18n="loginSubmit">进入后台</button>
+        </form>
+      </section>
+    </section>
+  </main>
+</BaseLayout>

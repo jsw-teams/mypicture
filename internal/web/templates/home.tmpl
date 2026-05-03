@@ -1,0 +1,50 @@
+{{define "home"}}
+{{template "public_head" .}}
+<section class="hero-card">
+  <div id="upload-app" class="card card-lg stack"
+       data-captcha-enabled="{{if .Captcha.Enabled}}1{{else}}0{{end}}"
+       data-captcha-provider="{{.Captcha.Provider}}"
+       data-captcha-sitekey="{{.Captcha.SiteKey}}"
+       data-lang="{{.Lang}}">
+    <div class="stack gap-xs">
+      <h1>{{t .Lang "upload_images"}}</h1>
+    </div>
+
+    <input id="files-input" type="file" accept="image/*" multiple hidden>
+
+    <label class="upload-drop" for="files-input">
+      <div class="upload-hero">
+        <div class="upload-title">{{t .Lang "drag_or_click"}}</div>
+        <div class="row center gap-sm wrap upload-actions-center">
+          <button class="btn btn-primary" id="pick-more-btn" type="button"><i class="bi bi-images"></i><span>{{t .Lang "choose_images"}}</span></button>
+          <button class="btn btn-ghost" id="clear-files-btn" type="button"><i class="bi bi-x-circle"></i><span>{{t .Lang "clear_list"}}</span></button>
+        </div>
+      </div>
+    </label>
+
+    <div id="file-list" class="file-list empty"><div class="muted">{{t .Lang "no_files"}}</div></div>
+
+    <div id="upload-error" class="alert alert-error hidden" role="alert"></div>
+
+    <div id="upload-progress-wrap" class="stack hidden" aria-live="polite">
+      <div class="progress"><span id="upload-progress-bar"></span></div>
+      <div id="upload-progress-text" class="muted small">0%</div>
+    </div>
+
+    <div class="row gap-sm wrap">
+      <button class="btn btn-primary" id="start-upload-btn" type="button"><i class="bi bi-cloud-arrow-up"></i><span>{{t .Lang "start_upload"}}</span></button>
+    </div>
+  </div>
+</section>
+
+<div id="captcha-modal" class="modal hidden" aria-hidden="true">
+  <div class="modal-card stack" role="dialog" aria-modal="true" aria-labelledby="captcha-modal-title">
+    <div class="row between center">
+      <h2 id="captcha-modal-title">{{t .Lang "verify_then_continue"}}</h2>
+      <button class="icon-btn" id="captcha-close-btn" type="button" aria-label="Close">×</button>
+    </div>
+    <div id="captcha-container"></div>
+  </div>
+</div>
+{{template "public_foot" .}}
+{{end}}

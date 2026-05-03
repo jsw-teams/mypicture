@@ -1,0 +1,23 @@
+{{define "confirm"}}
+{{template "public_head" .}}
+<section class="hero-card narrow">
+  <div class="card card-lg stack">
+    <div>
+      <h1>{{t .Lang "visit_confirmation"}}</h1>
+      <p class="muted">{{if .Image}}{{consentMessage .Lang .Image}}{{end}}</p>
+      {{if and .Image (eq .Image.SensitiveMode "warn")}}<p class="muted small">{{sensitiveReasonLabel .Lang .Image.SensitiveReason}}</p>{{end}}
+    </div>
+    {{if .Image}}
+    <div class="kv-grid">
+      <div class="kv"><span>{{t .Lang "filename"}}</span><strong class="break-all">{{.Image.OriginalFilename}}</strong></div>
+      <div class="kv"><span>{{t .Lang "resource_id"}}</span><strong>{{.Image.ID}}</strong></div>
+    </div>
+    {{end}}
+    <form method="post" action="{{.ConfirmURL}}" class="row gap-sm wrap">
+      <button class="btn btn-primary" type="submit">{{t .Lang "continue_viewing"}}</button>
+      <a class="btn btn-ghost" href="/">{{t .Lang "cancel"}}</a>
+    </form>
+  </div>
+</section>
+{{template "public_foot" .}}
+{{end}}

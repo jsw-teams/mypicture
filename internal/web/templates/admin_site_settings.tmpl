@@ -1,0 +1,133 @@
+{{define "admin_site_settings"}}
+{{template "admin_header" .}}
+<section class="card stack">
+  <h1>{{t .Lang "site_settings"}}</h1>
+  <form method="post" action="/admin/settings/site" class="stack">
+    <input type="hidden" name="csrf_token" value="{{.CSRFToken}}">
+    <label>{{t .Lang "site_name"}}
+      <input type="text" name="site_name" value="{{.SiteSettings.SiteName}}">
+    </label>
+    <label>{{t .Lang "site_description"}}
+      <textarea name="site_description">{{.SiteSettings.SiteDescription}}</textarea>
+    </label>
+    <label>{{t .Lang "footer_html"}}
+      <textarea name="footer_html">{{.SiteSettings.FooterHTML}}</textarea>
+    </label>
+    <div class="form-grid">
+      <label>{{t .Lang "seo_title"}}
+        <input type="text" name="seo_title" value="{{.SiteSettings.SEOTitle}}">
+      </label>
+      <label>{{t .Lang "seo_keywords"}}
+        <input type="text" name="seo_keywords" value="{{.SiteSettings.SEOKeywords}}">
+      </label>
+    </div>
+    <label>{{t .Lang "seo_description"}}
+      <textarea name="seo_description">{{.SiteSettings.SEODescription}}</textarea>
+    </label>
+    <div class="form-grid">
+      <label>{{t .Lang "access_mode"}}
+        <select name="default_access_mode">
+          <option value="public" {{if eq .SiteSettings.DefaultAccessMode "public"}}selected{{end}}>{{t .Lang "public"}}</option>
+          <option value="restricted" {{if eq .SiteSettings.DefaultAccessMode "restricted"}}selected{{end}}>{{t .Lang "restricted"}}</option>
+        </select>
+      </label>
+      <label>{{t .Lang "hotlink_policy"}}
+        <select name="default_hotlink_policy">
+          <option value="allow" {{if eq .SiteSettings.DefaultHotlinkPolicy "allow"}}selected{{end}}>{{t .Lang "allow"}}</option>
+          <option value="deny" {{if eq .SiteSettings.DefaultHotlinkPolicy "deny"}}selected{{end}}>{{t .Lang "deny"}}</option>
+        </select>
+      </label>
+    </div>
+    <div class="form-grid">
+      <label>{{t .Lang "default_geo_policy"}}
+        <select name="default_geo_policy_mode">
+          <option value="none" {{if eq .SiteSettings.DefaultGeoPolicyMode "none"}}selected{{end}}>{{t .Lang "geo_none"}}</option>
+          <option value="block_selected" {{if eq .SiteSettings.DefaultGeoPolicyMode "block_selected"}}selected{{end}}>{{t .Lang "geo_block_selected"}}</option>
+          <option value="allow_selected" {{if eq .SiteSettings.DefaultGeoPolicyMode "allow_selected"}}selected{{end}}>{{t .Lang "geo_allow_selected"}}</option>
+        </select>
+      </label>
+      <label>{{t .Lang "default_confirm"}}
+        <span class="checkbox checkbox-inline"><input type="checkbox" name="default_require_confirm" {{if .SiteSettings.DefaultRequireConfirm}}checked{{end}}> <span>{{t .Lang "generic_confirmation"}}</span></span>
+      </label>
+    </div>
+
+    <fieldset class="picker-field stack gap-sm">
+      <legend>{{t .Lang "default_geo_regions"}}</legend>
+      <div class="choice-picker" data-choice-picker>
+        <button type="button" class="choice-picker-trigger" data-picker-trigger aria-haspopup="dialog" aria-expanded="false" data-none-label="{{t .Lang "region_none_selected"}}" data-more-suffix="{{t .Lang "region_selected_suffix"}}">
+          <span class="choice-picker-summary" data-picker-summary>{{if gt (selectedCountryCount .SiteSettings.DefaultGeoCountries) 0}}{{selectedCountryCount .SiteSettings.DefaultGeoCountries}} {{t .Lang "region_selected_suffix"}}{{else}}{{t .Lang "region_none_selected"}}{{end}}</span>
+          <span class="choice-picker-caret" aria-hidden="true">▾</span>
+        </button>
+        <dialog class="choice-picker-dialog" data-picker-dialog>
+          <div class="choice-picker-panel">
+            <div class="choice-picker-head">
+              <strong>{{t .Lang "default_geo_regions"}}</strong>
+              <button type="button" class="icon-btn" data-picker-close aria-label="{{t .Lang "done"}}">×</button>
+            </div>
+            <div class="choice-picker-toolbar">
+              <input class="choice-picker-search" type="search" data-picker-search placeholder="{{t .Lang "search_regions"}}">
+              <button type="button" class="btn btn-ghost choice-picker-clear" data-picker-clear>{{t .Lang "clear_selected"}}</button>
+            </div>
+            <div class="choice-picker-list" data-picker-list role="group" aria-label="{{t .Lang "default_geo_regions"}}">
+              {{range .CountryOptions}}
+              <label class="choice-picker-item" data-picker-item><input type="checkbox" name="default_geo_countries" value="{{.Code}}" {{if hasCode $.SiteSettings.DefaultGeoCountries .Code}}checked{{end}}><span>{{countryLabel $.Lang .}}</span></label>
+              {{end}}
+            </div>
+            <label class="choice-picker-other">{{t .Lang "region_other_codes"}}
+              <input type="text" name="default_geo_countries_other" value="{{otherCodes .SiteSettings.DefaultGeoCountries}}" placeholder="{{t .Lang "region_other_codes_placeholder"}}" data-picker-other>
+            </label>
+            <div class="choice-picker-actions">
+              <button type="button" class="btn btn-primary" data-picker-close>{{t .Lang "done"}}</button>
+            </div>
+          </div>
+        </dialog>
+      </div>
+    </fieldset>
+
+    <div class="form-grid">
+      <label>{{t .Lang "upload_limit_mb"}}
+        <input type="number" min="1" name="upload_max_mb" value="{{divf .SiteSettings.UploadMaxBytes 1048576}}">
+      </label>
+      <label>{{t .Lang "upload_rate_limit"}}
+        <input type="number" min="1" name="upload_rate_limit_per_min" value="{{.SiteSettings.UploadRateLimitPerMin}}">
+      </label>
+    </div>
+
+    <fieldset class="picker-field stack gap-sm">
+      <legend>{{t .Lang "allowed_mimes"}}</legend>
+      <div class="choice-picker" data-choice-picker>
+        <button type="button" class="choice-picker-trigger" data-picker-trigger aria-haspopup="dialog" aria-expanded="false" data-none-label="{{t .Lang "mime_none_selected"}}" data-more-suffix="{{t .Lang "region_selected_suffix"}}">
+          <span class="choice-picker-summary" data-picker-summary>{{if gt (selectedMIMECount .SiteSettings.AllowedMIMEs) 0}}{{selectedMIMECount .SiteSettings.AllowedMIMEs}} {{t .Lang "region_selected_suffix"}}{{else}}{{t .Lang "mime_none_selected"}}{{end}}</span>
+          <span class="choice-picker-caret" aria-hidden="true">▾</span>
+        </button>
+        <dialog class="choice-picker-dialog" data-picker-dialog>
+          <div class="choice-picker-panel">
+            <div class="choice-picker-head">
+              <strong>{{t .Lang "allowed_mimes"}}</strong>
+              <button type="button" class="icon-btn" data-picker-close aria-label="{{t .Lang "done"}}">×</button>
+            </div>
+            <div class="choice-picker-toolbar">
+              <input class="choice-picker-search" type="search" data-picker-search placeholder="{{t .Lang "allowed_mimes"}}">
+              <button type="button" class="btn btn-ghost choice-picker-clear" data-picker-clear>{{t .Lang "clear_selected"}}</button>
+            </div>
+            <div class="choice-picker-list" data-picker-list role="group" aria-label="{{t .Lang "allowed_mimes"}}">
+              {{range .MimeOptions}}
+              <label class="choice-picker-item" data-picker-item><input type="checkbox" name="allowed_mimes" value="{{.Value}}" {{if hasMIME $.SiteSettings.AllowedMIMEs .Value}}checked{{end}}><span>{{.Value}} · {{.Label}}</span></label>
+              {{end}}
+            </div>
+            <label class="choice-picker-other">{{t .Lang "mime_other_values"}}
+              <input type="text" name="allowed_mimes_other" value="{{otherMIMEs .SiteSettings.AllowedMIMEs}}" placeholder="{{t .Lang "mime_other_values_placeholder"}}" data-picker-other>
+            </label>
+            <div class="choice-picker-actions">
+              <button type="button" class="btn btn-primary" data-picker-close>{{t .Lang "done"}}</button>
+            </div>
+          </div>
+        </dialog>
+      </div>
+    </fieldset>
+
+    <button class="btn btn-primary" type="submit">{{t .Lang "save_site"}}</button>
+  </form>
+</section>
+{{template "admin_footer" .}}
+{{end}}
