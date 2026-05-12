@@ -1,5 +1,4 @@
 ---
-import { AstroSeo } from '@astrolib/seo';
 import '../styles/app.css';
 
 type Props = {
@@ -11,22 +10,25 @@ type Props = {
 };
 
 const {
-  title = 'pic.js.gripe',
-  description = 'Pixel-style image hosting for fast uploads, share links, and region-aware image delivery.',
+  title = 'files.js.gripe',
+  description = 'File upload and delivery service for JS.Gripe with account-based file management.',
   canonicalPath = '/',
   noindex = false,
   page = 'upload',
 } = Astro.props;
-const origin = 'https://pic.js.gripe';
+
+const origin = 'https://files.js.gripe';
 const canonical = new URL(canonicalPath, origin).toString();
 const ogImage = new URL('/brand/favicon.png', origin).toString();
+
 const schema = {
   '@context': 'https://schema.org',
   '@type': 'WebApplication',
-  name: 'pic.js.gripe',
+  name: 'files.js.gripe',
   url: origin,
-  applicationCategory: 'MultimediaApplication',
+  applicationCategory: 'FileApplication',
   operatingSystem: 'Any',
+  description,
 };
 ---
 <!doctype html>
@@ -35,32 +37,34 @@ const schema = {
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#17110f" />
-    <AstroSeo
-      title={title}
-      description={description}
-      canonical={canonical}
-      noindex={noindex}
-      nofollow={noindex}
-      openGraph={{
-        url: canonical,
-        title,
-        description,
-        type: 'website',
-        locale: 'zh_CN',
-        site_name: 'pic.js.gripe',
-        images: [{ url: ogImage, width: 256, height: 256, alt: 'pic.js.gripe pixel mascot' }],
-      }}
-      twitter={{ cardType: 'summary', site: '@jsgripe' }}
-      languageAlternates={[
-        { hreflang: 'zh-CN', href: canonical },
-        { hreflang: 'en', href: canonical },
-      ]}
-      additionalMetaTags={[
-        { name: 'geo.region', content: 'Global' },
-        { name: 'geo.placename', content: 'Cloudflare edge network' },
-        { name: 'format-detection', content: 'telephone=no' },
-      ]}
-    />
+
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={noindex ? 'noindex, nofollow' : 'index, follow'} />
+    <link rel="canonical" href={canonical} />
+
+    <link rel="alternate" type="text/markdown" href="/md/index.md" />
+    <link rel="alternate" hreflang="zh-CN" href={canonical} />
+    <link rel="alternate" hreflang="en" href={canonical} />
+    <link rel="alternate" hreflang="x-default" href={canonical} />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="files.js.gripe" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:locale" content="zh_CN" />
+
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+
+    <meta name="geo.region" content="Global" />
+    <meta name="geo.placename" content="Global network" />
+    <meta name="format-detection" content="telephone=no" />
+
     <link rel="icon" type="image/png" href="/brand/favicon.png" />
     <script type="application/ld+json" set:html={JSON.stringify(schema)} />
   </head>

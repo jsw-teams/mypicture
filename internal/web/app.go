@@ -24,6 +24,7 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
+	"mypicture/internal/account"
 	"mypicture/internal/config"
 	"mypicture/internal/db"
 	"mypicture/internal/models"
@@ -38,6 +39,7 @@ type App struct {
 	Captcha     *services.CaptchaService
 	Cache       *services.CacheService
 	Cloudflare  *services.CloudflareClient
+	Account     *account.Client
 	limiter     *rateLimiter
 	staticFS    http.Handler
 	frontendFS  http.Handler
@@ -47,8 +49,9 @@ type App struct {
 type contextKey string
 
 const (
-	ctxAdminKey   contextKey = "admin"
-	ctxSessionKey contextKey = "session"
+	ctxAdminKey       contextKey = "admin"
+	ctxSessionKey     contextKey = "session"
+	ctxAccountUserKey contextKey = "account_user"
 )
 
 type ViewData struct {
@@ -141,6 +144,7 @@ func NewApp(cfg config.Config, store *db.Store, renderer *Renderer) *App {
 		Captcha:     services.NewCaptchaService(),
 		Cache:       services.NewCacheService(cfg.CacheDir, time.Duration(cfg.DownloadCacheTTLMinutes)*time.Minute, services.NewTelegramClient()),
 		Cloudflare:  services.NewCloudflareClient(),
+		Account:     account.NewClient(account.Config{Enabled: cfg.Account.Enabled, BaseURL: cfg.Account.BaseURL}),
 		limiter:     newRateLimiter(),
 		staticFS:    http.FileServer(http.FS(staticSub)),
 		frontendFS:  http.FileServer(http.Dir(frontendDir)),
@@ -154,7 +158,22 @@ func (a *App) Routes() http.Handler {
 	mux.HandleFunc("/assets/", a.handleFrontendAsset)
 	mux.HandleFunc("/brand/", a.handleFrontendAsset)
 	mux.HandleFunc("/healthz", a.handleHealth)
+	mux.HandleFunc("/robots.txt", a.handleRobots)
+	mux.HandleFunc("/llms.txt", a.handleLLMSTxt)
+	mux.HandleFunc("/llms-full.txt", a.handleLLMSFullTxt)
+	mux.HandleFunc("/md/", a.handleMarkdownMirror)
+	mux.HandleFunc("/asset-manifest.json", a.handleCrawlerProbe404)
+	mux.HandleFunc("/build-manifest.json", a.handleCrawlerProbe404)
+	mux.HandleFunc("/stats.json", a.handleCrawlerProbe404)
+	mux.HandleFunc("/webpack-stats.json", a.handleCrawlerProbe404)
+	mux.HandleFunc("/login", a.handleFilesLogin)
+	mux.HandleFunc("/auth/account/start", a.handleAccountStart)
+	mux.HandleFunc("/auth/account/callback", a.handleAccountCallback)
+	mux.HandleFunc("/auth/account/logout", a.handleAccountLogout)
+	mux.HandleFunc("/my/files/", a.handleMyFileRoutes)
+	mux.HandleFunc("/my/files", a.handleMyFiles)
 	mux.HandleFunc("/api/bootstrap", a.handleAPIBootstrap)
+	mux.HandleFunc("/api/account/me", a.handleAPIAccountMe)
 	mux.HandleFunc("/api/uploads/", a.handleAPIUploadBatch)
 	mux.HandleFunc("/api/file/", a.handleAPIFileRoutes)
 	mux.HandleFunc("/api/admin/summary", a.withAdmin(a.handleAPIAdminSummary))
@@ -184,6 +203,24 @@ func (a *App) middleware(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		a.addSecurityHeaders(w)
 		ctx := r.Context()
+
+		if token, ok := a.accountSessionCookie(r); ok {
+			hash := hashToken(token)
+			sess, err := a.Store.GetAccountSessionByHash(ctx, hash)
+			if err == nil && sess.ExpiresAt.After(time.Now()) {
+				user := models.AccountUser{
+					ID:          sess.AccountID,
+					Email:       sess.Email,
+					DisplayName: sess.DisplayName,
+					Role:        sess.Role,
+					UserType:    sess.UserType,
+					Status:      "active",
+				}
+				ctx = context.WithValue(ctx, ctxAccountUserKey, &user)
+				_ = a.Store.TouchAccountSession(ctx, sess.ID)
+			}
+		}
+
 		if token, ok := a.sessionCookie(r); ok {
 			hash := hashToken(token)
 			sess, err := a.Store.GetSessionByHash(ctx, hash)
@@ -196,8 +233,12 @@ func (a *App) middleware(next http.Handler) http.Handler {
 				}
 			}
 		}
+
 		if strings.HasPrefix(r.URL.Path, "/admin") {
 			_ = a.Store.DeleteExpiredSessions(ctx)
+		}
+		if strings.HasPrefix(r.URL.Path, "/my/") || strings.HasPrefix(r.URL.Path, "/auth/account") {
+			_ = a.Store.DeleteExpiredAccountSessions(ctx)
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})
@@ -368,10 +409,10 @@ func applySiteDefaults(site *models.SiteSettings) {
 		site.DefaultGeoPolicyMode = "none"
 	}
 	if site.UploadMaxBytes <= 0 {
-		site.UploadMaxBytes = 10 * 1024 * 1024
+		site.UploadMaxBytes = 2 * 1024 * 1024 * 1024
 	}
 	if strings.TrimSpace(site.AllowedMIMEs) == "" {
-		site.AllowedMIMEs = "image/jpeg,image/png,image/gif,image/webp"
+		site.AllowedMIMEs = "*/*"
 	}
 	if site.UploadRateLimitPerMin <= 0 {
 		site.UploadRateLimitPerMin = 20
@@ -400,9 +441,20 @@ func clientIP(r *http.Request) string {
 
 func isAllowedMIME(mimeType string, allowedCSV string) bool {
 	mimeType = strings.ToLower(strings.TrimSpace(strings.Split(mimeType, ";")[0]))
+	allowedCSV = strings.TrimSpace(allowedCSV)
+	if allowedCSV == "" || allowedCSV == "*/*" || allowedCSV == "*" {
+		return true
+	}
 	for _, v := range strings.Split(allowedCSV, ",") {
-		if strings.ToLower(strings.TrimSpace(v)) == mimeType {
+		allowed := strings.ToLower(strings.TrimSpace(v))
+		if allowed == "*/*" || allowed == "*" || allowed == mimeType {
 			return true
+		}
+		if strings.HasSuffix(allowed, "/*") {
+			prefix := strings.TrimSuffix(allowed, "/*")
+			if strings.HasPrefix(mimeType, prefix+"/") {
+				return true
+			}
 		}
 	}
 	return false
@@ -612,7 +664,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 	files := r.MultipartForm.File["files"]
 	if len(files) == 0 {
-		respondJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请选择至少一个图片文件"})
+		respondJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": "请选择至少一个文件"})
 		return
 	}
 	tg, err := a.Store.GetTelegramSettings(r.Context())
@@ -667,7 +719,7 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 		msg, err := a.Telegram.SendDocument(r.Context(), tg, tmpPath, fh.Filename)
 		if err != nil {
 			a.audit(r, nil, "image.upload", "telegram", fh.Filename, "error", err.Error())
-			respondJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "上传到 Telegram 通道失败: " + err.Error()})
+			respondJSON(w, http.StatusBadGateway, map[string]any{"ok": false, "error": "上传到 Telegram 文件通道失败: " + err.Error()})
 			return
 		}
 		img := models.Image{
@@ -695,8 +747,11 @@ func (a *App) handleUpload(w http.ResponseWriter, r *http.Request) {
 			UpdatedAt:         time.Now().UTC(),
 		}
 		if err := a.Store.CreateImage(r.Context(), img); err != nil {
-			respondJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "保存图片记录失败: " + err.Error()})
+			respondJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "error": "保存文件记录失败: " + err.Error()})
 			return
+		}
+		if owner := a.currentAccountUser(r); owner != nil {
+			_ = a.Store.SetImageOwner(r.Context(), img.ID, *owner, "account")
 		}
 		_ = a.Cache.SeedFromLocal(img, tmpPath)
 		_ = os.Remove(tmpPath)
@@ -819,6 +874,37 @@ func (a *App) handleAPIBootstrap(w http.ResponseWriter, r *http.Request) {
 			"public_base_url":  a.publicBaseURL(r, site),
 		},
 		"captcha": a.Captcha.PublicConfig(captchaCfg),
+	})
+}
+
+func (a *App) handleAPIAccountMe(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		respondJSON(w, http.StatusMethodNotAllowed, map[string]any{"ok": false, "error": "method not allowed"})
+		return
+	}
+	if !a.Config.Account.Enabled {
+		respondJSON(w, http.StatusServiceUnavailable, map[string]any{"ok": false, "error": "account integration disabled"})
+		return
+	}
+	user, err := a.Account.Me(r.Context(), account.BearerToken(r))
+	if err != nil {
+		respondJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "error": "invalid account session"})
+		return
+	}
+	respondJSON(w, http.StatusOK, map[string]any{
+		"ok": true,
+		"user": map[string]any{
+			"id":                   user.ID,
+			"email":                user.Email,
+			"display_name":         user.DisplayName,
+			"role":                 user.Role,
+			"must_change_password": user.MustChangePassword,
+		},
+		"resource_owner_id": user.ID,
+		"next": map[string]any{
+			"image_owner_column": "images.owner_user_id",
+			"purpose":            "use this id to isolate each user's images, albums, tags, and upload batches",
+		},
 	})
 }
 
@@ -1421,7 +1507,7 @@ func (a *App) handleAdminSiteSettings(w http.ResponseWriter, r *http.Request) {
 		site.UploadMaxBytes = int64(maxMB) * 1024 * 1024
 		site.AllowedMIMEs = parseMIMESelections(r.Form["allowed_mimes"], r.FormValue("allowed_mimes_other"))
 		if site.AllowedMIMEs == "" {
-			site.AllowedMIMEs = "image/jpeg,image/png,image/gif,image/webp"
+			site.AllowedMIMEs = "*/*"
 		}
 		rpm, _ := strconv.Atoi(strings.TrimSpace(r.FormValue("upload_rate_limit_per_min")))
 		if rpm <= 0 {

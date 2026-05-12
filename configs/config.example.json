@@ -7,5 +7,9 @@
   "session_ttl_hours": 168,
   "download_cache_ttl_minutes": 30,
   "tgbots_base_url": "https://gateway.js.gripe/api/v1/tgbots",
-  "frontend_dist_dir": "frontend/dist"
+  "frontend_dist_dir": "frontend/dist",
+  "account": {
+    "enabled": true,
+    "base_url": "http://127.0.0.1:9100/api/v1/myaccount"
+  }
 }

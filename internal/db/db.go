@@ -55,8 +55,8 @@ func (s *Store) Migrate(ctx context.Context) error {
 			default_geo_policy_mode TEXT NOT NULL DEFAULT 'none',
 			default_geo_countries TEXT NOT NULL DEFAULT '',
 			default_require_confirm INTEGER NOT NULL DEFAULT 0,
-			upload_max_bytes INTEGER NOT NULL DEFAULT 10485760,
-			allowed_mimes TEXT NOT NULL DEFAULT 'image/jpeg,image/png,image/gif,image/webp',
+			upload_max_bytes INTEGER NOT NULL DEFAULT 2147483648,
+			allowed_mimes TEXT NOT NULL DEFAULT '*/*',
 			upload_rate_limit_per_min INTEGER NOT NULL DEFAULT 20,
 			created_at TEXT NOT NULL,
 			updated_at TEXT NOT NULL

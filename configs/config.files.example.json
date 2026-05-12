@@ -1,0 +1,20 @@
+{
+  "bind_addr": "127.0.0.1:8080",
+  "public_base_url": "https://files.js.gripe",
+  "database_dsn": "/var/lib/mypicture/mypicture.db",
+  "bootstrap_token": "CHANGE_ME_BOOTSTRAP_TOKEN",
+  "temp_dir": "/var/lib/mypicture/tmp",
+  "cache_dir": "/var/lib/mypicture/cache",
+  "session_ttl_hours": 168,
+  "download_cache_ttl_minutes": 30,
+  "tgbots_base_url": "https://gateway.js.gripe/api/v1/tgbots",
+  "frontend_dist_dir": "/opt/mypicture/frontend/dist",
+  "account_auth_enabled": true,
+  "account_base_url": "https://gateway.js.gripe/api/v1/myaccount",
+  "account_login_url": "https://account.js.gripe/login",
+  "account_client_id": "CREATE_IN_ACCOUNT_SYSTEM",
+  "account_client_secret": "STORE_SERVER_SIDE_ONLY",
+  "account_redirect_uri": "https://files.js.gripe/auth/account/callback",
+  "account_scopes": "accounts:read identities:resolve",
+  "account_session_ttl_hours": 168
+}

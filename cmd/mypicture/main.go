@@ -39,6 +39,9 @@ func main() {
 	if err := store.Migrate(ctx); err != nil {
 		log.Fatalf("migrate db: %v", err)
 	}
+	if err := store.MigrateAccountFiles(ctx); err != nil {
+		log.Fatalf("migrate account files: %v", err)
+	}
 
 	renderer, err := web.NewRenderer()
 	if err != nil {
