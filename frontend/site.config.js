@@ -13,23 +13,24 @@ export default {
   theme: {
     name: "default",
     tokens: {
-      "--ep-color-brand": "#7a4e36",
-      "--ep-color-brand-hover": "#5e3a28",
-      "--ep-color-accent": "#b16a43",
-      "--ep-color-canvas": "#f4f0e9",
+      "--ep-color-brand": "#a75b39",
+      "--ep-color-brand-hover": "#81452d",
+      "--ep-color-accent": "#c17b4d",
+      "--ep-color-canvas": "#f5f0e7",
       "--ep-color-surface": "#fffefa",
       "--ep-color-surface-muted": "#ece5da",
-      "--ep-color-text": "#292824",
+      "--ep-color-text": "#302923",
       "--ep-color-muted": "#6a6860",
       "--ep-color-border": "#dfd8cc",
       "--ep-color-focus": "#265d91",
-      "--ep-content-width": "940px",
-      "--ep-prose-width": "680px",
+      "--ep-content-width": "1240px",
+      "--ep-prose-width": "1240px",
       "--ep-radius-sm": "5px",
       "--ep-radius-md": "9px",
       "--ep-radius-lg": "14px"
     }
   },
+  designSystem: { stylesheets: ["bootstrap"] },
   build: {
     contentDir: "content",
     themesDir: "node_modules/edgepress/themes",

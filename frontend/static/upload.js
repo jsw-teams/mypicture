@@ -6,6 +6,8 @@ if (app) {
   const selection = app.querySelector("[data-mp-selection]");
   const resultList = app.querySelector("[data-mp-result-list]");
   const results = app.querySelector("[data-mp-results]");
+  const preview = app.querySelector("[data-mp-preview]");
+  const previewBlank = preview?.firstElementChild?.cloneNode(true) || null;
   const message = app.querySelector("[data-mp-message]");
   const progress = app.querySelector("[data-mp-progress]");
   const progressFill = app.querySelector("[data-mp-progress-fill]");
@@ -20,6 +22,8 @@ if (app) {
   let maxFiles = 10;
   let uploadAvailable = false;
   let request = null;
+  const iconReference = dropzone.querySelector("use")?.getAttribute("href") || "";
+  const iconSprite = iconReference.includes("#") ? iconReference.slice(0, iconReference.lastIndexOf("#")) : "";
 
   input.accept = "image/png,image/jpeg,image/gif,image/webp";
   input.multiple = true;
@@ -32,10 +36,28 @@ if (app) {
   };
   const setMessage = (text, kind) => { message.textContent = text || ""; message.dataset.kind = kind || ""; };
   const releasePreviewUrls = () => { for (const url of objectUrls) URL.revokeObjectURL(url); objectUrls = []; };
-  const makeButton = (label, action) => {
+  const makeIcon = (name) => {
+    if (!iconSprite) return null;
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.classList.add("ep-icon");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("focusable", "false");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    const use = document.createElementNS("http://www.w3.org/2000/svg", "use");
+    use.setAttribute("href", iconSprite + "#" + name);
+    svg.append(use);
+    return svg;
+  };
+  const makeButton = (label, action, iconName, className) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.textContent = label;
+    button.className = className || "mp-action-button mp-action-button--secondary";
+    const icon = makeIcon(iconName);
+    if (icon) button.append(icon);
+    const text = document.createElement("span");
+    text.className = "mp-button-label";
+    text.textContent = label;
+    button.append(text);
     button.addEventListener("click", action);
     return button;
   };
@@ -60,9 +82,25 @@ if (app) {
       meta.className = "mp-meta";
       meta.textContent = sizeLabel(file.size) + (file.type ? ", " + file.type : "");
       copy.append(name, meta);
-      row.append(image, copy, makeButton("移除", () => { files.splice(index, 1); renderFiles(); setMessage("", ""); }));
+      row.append(image, copy, makeButton("移除", () => { files.splice(index, 1); renderFiles(); setMessage("", ""); }, "x", "mp-item-remove"));
       selection.append(row);
     });
+    if (preview) {
+      if (files.length && objectUrls[0]) {
+        const figure = document.createElement("figure");
+        figure.className = "mp-preview-figure";
+        const image = document.createElement("img");
+        image.className = "mp-preview-image";
+        image.src = objectUrls[0];
+        image.alt = files[0].name;
+        image.decoding = "async";
+        const caption = document.createElement("figcaption");
+        caption.className = "mp-preview-caption";
+        caption.textContent = files.length > 1 ? files[0].name + "，共 " + files.length + " 张待上传" : files[0].name;
+        figure.append(image, caption);
+        preview.replaceChildren(figure);
+      } else if (previewBlank) preview.replaceChildren(previewBlank.cloneNode(true));
+    }
     uploadButton.disabled = files.length === 0 || Boolean(request) || !uploadAvailable;
   };
   const appendFiles = (incoming) => {
@@ -98,6 +136,12 @@ if (app) {
       image.alt = String(item.name || "已上传图片");
       image.loading = "lazy";
       image.decoding = "async";
+      image.addEventListener("error", () => {
+        const placeholder = document.createElement("span");
+        placeholder.className = "mp-thumb-placeholder";
+        placeholder.textContent = "预览暂不可用";
+        image.replaceWith(placeholder);
+      }, { once: true });
       link.append(image);
       const copy = document.createElement("div");
       copy.className = "mp-result-copy";
@@ -111,8 +155,8 @@ if (app) {
       const copyButton = makeButton("复制链接", async () => {
         try {
           await navigator.clipboard.writeText(url);
-          copyButton.textContent = "已复制";
-          window.setTimeout(() => { copyButton.textContent = "复制链接"; }, 1400);
+          copyButton.querySelector(".mp-button-label").textContent = "已复制";
+          window.setTimeout(() => { copyButton.querySelector(".mp-button-label").textContent = "复制链接"; }, 1400);
         } catch {
           address.textContent = url;
           const range = document.createRange();
@@ -122,7 +166,7 @@ if (app) {
           activeSelection.addRange(range);
           setMessage("浏览器未允许复制，请选中链接后复制。", "error");
         }
-      });
+      }, "copy", "mp-result-copy-button");
       row.append(link, copy, copyButton);
       resultList.append(row);
     }
@@ -222,9 +266,9 @@ if (app) {
       if (Number.isFinite(Number(data.upload?.max_files))) maxFiles = Number(data.upload.max_files);
       uploadAvailable = data.upload?.available === true;
       limit.textContent = "单张最大 " + sizeLabel(maxBytes) + "，每次操作最多选择 " + maxFiles + " 张。";
-      if (!uploadAvailable) setMessage("上传通道尚未配置，仍可先选择并预览本地图片。", "error");
+      if (!uploadAvailable) setMessage("上传通道尚未配置，仍可先选择并预览本地图片。", "");
       renderFiles();
     })
-    .catch(() => setMessage("暂时无法连接上传服务；仍可先选择并预览本地图片。", "error"));
+    .catch(() => setMessage("暂时无法连接上传服务；仍可先选择并预览本地图片。", ""));
   renderFiles();
 }
