@@ -37,7 +37,7 @@ python3 c-backend/tests/native_integration.py c-backend/build/mypicture-native
 c-backend/build/mypicture-native --config configs/config.json
 ~~~
 
-The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, 120 concurrent SQLite metadata reads, regular and chunked uploads, both Telegram paths, shared success and failure results for concurrent cache misses, retry after an upstream failure, startup cache indexing, LRU eviction order, concurrent hot-image reads, and image range/ETag/HEAD behavior. The origin-only `/healthz` response reports aggregate L1 bytes, entries, hits, misses, and hit rate; the public Worker does not expose this origin route. Linux CI reports throughput and RSS as runner measurements; target-host measurements are separate.
+The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, five 2,000-request metadata rounds at 64 concurrent clients, a separate 120-request/24-client comparison, regular and chunked uploads, both Telegram paths, shared success and failure results for concurrent cache misses, retry after an upstream failure, startup cache indexing, LRU eviction order, concurrent hot-image reads, and image range/ETag/HEAD behavior. The origin-only `/healthz` response reports aggregate L1 bytes, entries, hits, misses, and hit rate; the public Worker does not expose this origin route. Linux CI reports throughput and RSS as runner measurements; target-host measurements are separate.
 
 ## Go API compatibility baseline
 
