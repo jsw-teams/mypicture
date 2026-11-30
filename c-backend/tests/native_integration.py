@@ -37,6 +37,13 @@ def padded_png():
     return image[:-12] + metadata + image[-12:]
 
 
+def image_at_size(size, value):
+    image = small_png()
+    if size < len(image):
+        raise ValueError("requested image size is smaller than the PNG fixture")
+    return image + bytes([value]) * (size - len(image))
+
+
 class GatewayHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.server.requests.append(("POST", self.path))
@@ -205,11 +212,11 @@ def request_chunked(base, path, data, content_type):
     return result
 
 
-def multipart_file(data):
+def multipart_file(data, filename="sample.png"):
     boundary = "mypicture-integration-boundary"
     body = (
         f"--{boundary}\r\n"
-        'Content-Disposition: form-data; name="files"; filename="sample.png"\r\n'
+        f'Content-Disposition: form-data; name="files"; filename="{filename}"\r\n'
         "Content-Type: image/png\r\n\r\n"
     ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
     return body, f"multipart/form-data; boundary={boundary}"
@@ -284,12 +291,12 @@ def main():
             "database_dsn": str(database_path),
             "temp_dir": str(root / "tmp"),
             "cache_dir": str(root / "cache"),
-            "cache_max_bytes": 1048576,
+            "cache_max_bytes": 2097152,
             "tgbots_base_url": f"http://127.0.0.1:{gateway.server_port}",
             "media_base_url": "https://api.js.gripe/media",
             "telegram_bot_token": "test-bot-token",
             "telegram_chat_id": "test-chat-id",
-            "upload_max_bytes": 524288,
+            "upload_max_bytes": 1048576,
             "upload_rate_limit_per_min": 50,
             "allowed_mimes": "image/png",
             "worker_threads": 12,
@@ -406,23 +413,6 @@ def main():
 
             gateway.fallback_mode = False
             cache_dir = root / "cache"
-            for entry in cache_dir.iterdir():
-                if entry.is_file():
-                    entry.unlink()
-            oldest = cache_dir / "oldest.bin"
-            recent = cache_dir / "recent.bin"
-            oldest.write_bytes(b"o" * (700 * 1024))
-            recent.write_bytes(b"r" * (400 * 1024))
-            now = time.time()
-            os.utime(oldest, (now - 3600, now - 3600))
-            os.utime(recent, (now - 60, now - 60))
-            eviction_form, eviction_content_type = multipart_file(image_bytes)
-            status, _, body = request(base, "/upload", "POST", eviction_form, {"Content-Type": eviction_content_type})
-            assert status == 200, body.decode(errors="replace")
-            assert not oldest.exists() and recent.exists(), "cache overflow should evict the least recently used file first"
-            cached_total = sum(entry.stat().st_size for entry in cache_dir.iterdir() if entry.is_file())
-            assert cached_total <= 1048576, "L1 cache must stay within its configured byte limit"
-
             original_cache = list(cache_dir.glob(f"{image_id}.*"))
             for entry in original_cache:
                 entry.unlink()
@@ -439,7 +429,74 @@ def main():
             assert status == 200 and body == image_bytes, "a later request should retry after the shared upstream failure"
             assert gateway.fetch_attempts - before_failed_flight == 2
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_lru_eviction": True, "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            if process.stderr is not None:
+                process.stderr.close()
+            for entry in cache_dir.iterdir():
+                if entry.is_file():
+                    entry.unlink()
+            oldest = cache_dir / "oldest.bin"
+            recent = cache_dir / "recent.bin"
+            oldest.write_bytes(b"o" * (700 * 1024))
+            recent.write_bytes(b"r" * (400 * 1024))
+            now = time.time()
+            os.utime(oldest, (now - 3600, now - 3600))
+            os.utime(recent, (now - 60, now - 60))
+
+            process = subprocess.Popen([executable, "--config", str(config_path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+            for _ in range(100):
+                if process.poll() is not None:
+                    raise RuntimeError(f"native cache test service exited: {process.stderr.read().decode(errors='replace')}")
+                try:
+                    status, _, health_body = request(base, "/healthz")
+                    if status == 200:
+                        break
+                except (OSError, urllib.error.URLError):
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("native cache test service did not become ready")
+            startup_health = json.loads(health_body)
+            assert startup_health["cache"]["l1_entries"] == 2
+            assert startup_health["cache"]["l1_bytes"] == 1100 * 1024
+            assert oldest.exists() and recent.exists(), "startup should retain files that fit within the L1 budget"
+
+            def upload_cache_image(value):
+                data = image_at_size(700 * 1024, value)
+                form, content_type = multipart_file(data, f"cache-{value}.png")
+                status, _, response_body = request(base, "/upload", "POST", form, {"Content-Type": content_type})
+                assert status == 200, response_body.decode(errors="replace")
+                result = json.loads(response_body)
+                assert result["ok"] and len(result["images"]) == 1
+                return result["images"][0]["id"], data
+
+            first_id, first_data = upload_cache_image(ord("a"))
+            second_id, _ = upload_cache_image(ord("b"))
+            assert not oldest.exists() and recent.exists(), "runtime trimming should evict the oldest file first"
+            status, _, body = request(base, f"/file/{first_id}")
+            assert status == 200 and body == first_data, "a hot image should be promoted in the in-memory LRU"
+            third_id, _ = upload_cache_image(ord("c"))
+            assert list(cache_dir.glob(f"{first_id}.*")), "a recently read image should survive eviction"
+            assert not list(cache_dir.glob(f"{second_id}.*")), "the least recently read image should be evicted"
+            assert list(cache_dir.glob(f"{third_id}.*")), "the newest image should remain in the L1 cache"
+            assert not recent.exists(), "older cached entries should be removed before recently used images"
+            disk_bytes = sum(entry.stat().st_size for entry in cache_dir.iterdir() if entry.is_file())
+            assert disk_bytes <= 2097152, "L1 cache must stay within its configured byte limit"
+
+            hot_reads_started = time.perf_counter()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=32) as executor:
+                hot_reads = list(executor.map(lambda _: request(base, f"/file/{first_id}"), range(32)))
+            hot_reads_elapsed = time.perf_counter() - hot_reads_started
+            assert all(result[0] == 200 and result[2] == first_data for result in hot_reads)
+            final_health = json.loads(request(base, "/healthz")[2])
+            assert final_health["cache"]["l1_hits"] >= 33
+            assert final_health["cache"]["l1_hit_rate"] == 1.0
+
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_startup_index": True, "l1_cache_lru_eviction": True, "l1_cache_hot_reads": len(hot_reads), "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1), "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"], "l1_cache_bytes": final_health["cache"]["l1_bytes"], "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
             if process.poll() is None:
                 process.terminate()

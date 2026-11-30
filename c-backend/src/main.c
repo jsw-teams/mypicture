@@ -87,6 +87,7 @@ int main(int argc, char **argv) {
     return 2;
   }
   if (pthread_mutex_init(&app->cache_mutex, NULL) != 0 ||
+      pthread_mutex_init(&app->cache_flight_mutex, NULL) != 0 ||
       pthread_cond_init(&app->cache_flight_available, NULL) != 0 ||
       pthread_mutex_init(&app->rate_mutex, NULL) != 0 ||
       pthread_mutex_init(&app->upload_mutex, NULL) != 0) {
@@ -101,14 +102,21 @@ int main(int argc, char **argv) {
       return 2;
     }
   }
+  if (mp_cache_init(app) != 0) {
+    fputs("image cache index could not be initialized\n", stderr);
+    free(app);
+    return 2;
+  }
   if (mp_database_open(&app->database, app->config.database_path) != SQLITE_OK) {
     fputs("SQLite could not be opened or migrated\n", stderr);
+    mp_cache_close(app);
     free(app);
     return 2;
   }
   if (mp_curl_init() != 0) {
     fputs("HTTP client could not be initialized\n", stderr);
     mp_database_close(&app->database);
+    mp_cache_close(app);
     free(app);
     return 2;
   }
@@ -117,10 +125,12 @@ int main(int argc, char **argv) {
 
   mp_curl_shutdown();
   mp_database_close(&app->database);
+  mp_cache_close(app);
   for (size_t i = 0; i < MP_CACHE_FLIGHTS; ++i) pthread_cond_destroy(&app->cache_flights[i].ready);
   pthread_cond_destroy(&app->cache_flight_available);
   pthread_mutex_destroy(&app->upload_mutex);
   pthread_mutex_destroy(&app->rate_mutex);
+  pthread_mutex_destroy(&app->cache_flight_mutex);
   pthread_mutex_destroy(&app->cache_mutex);
   free(app);
   return result;

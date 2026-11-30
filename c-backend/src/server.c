@@ -184,9 +184,9 @@ json_object *mp_image_result(const MpApp *app, const MpImage *image, const char 
   return body;
 }
 
-static int send_image_file(struct mg_connection *connection, const MpImage *image, const char *path) {
-  struct stat info;
-  if (stat(path, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) return send_error_json(connection, 502, "image cache unavailable");
+static int send_image_file(struct mg_connection *connection, const MpImage *image, FILE *file, int64_t file_size, time_t modified_at) {
+  if (file == NULL || file_size < 0) return send_error_json(connection, 502, "image cache unavailable");
+  off_t size = (off_t)file_size;
   char etag[72];
   (void)snprintf(etag, sizeof(etag), "\"%s\"", image->sha256);
   const char *if_none_match = mg_get_header(connection, "If-None-Match");
@@ -195,24 +195,24 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
   int is_head = request != NULL && request->request_method != NULL && strcmp(request->request_method, "HEAD") == 0;
   int status = 200;
   off_t start = 0;
-  off_t end = info.st_size > 0 ? info.st_size - 1 : 0;
+  off_t end = size > 0 ? size - 1 : 0;
   if (if_none_match != NULL && strcmp(if_none_match, etag) == 0) status = 304;
-  if (status != 304 && range != NULL && strncmp(range, "bytes=", 6) == 0 && strchr(range + 6, ',') == NULL && info.st_size > 0) {
+  if (status != 304 && range != NULL && strncmp(range, "bytes=", 6) == 0 && strchr(range + 6, ',') == NULL && size > 0) {
     const char *dash = strchr(range + 6, '-');
     if (dash != NULL) {
       if (dash == range + 6) {
         long long suffix = strtoll(dash + 1, NULL, 10);
-        if (suffix > 0 && suffix <= info.st_size) { start = info.st_size - (off_t)suffix; status = 206; }
+        if (suffix > 0 && suffix <= size) { start = size - (off_t)suffix; status = 206; }
       } else {
         char number[32];
         size_t count = (size_t)(dash - (range + 6));
         if (count < sizeof(number)) {
           memcpy(number, range + 6, count); number[count] = '\0';
           long long parsed_start = strtoll(number, NULL, 10);
-          long long parsed_end = dash[1] == '\0' ? (long long)info.st_size - 1 : strtoll(dash + 1, NULL, 10);
-          if (parsed_start >= 0 && parsed_start < info.st_size && parsed_end >= parsed_start) {
+          long long parsed_end = dash[1] == '\0' ? (long long)size - 1 : strtoll(dash + 1, NULL, 10);
+          if (parsed_start >= 0 && parsed_start < size && parsed_end >= parsed_start) {
             start = (off_t)parsed_start;
-            end = (off_t)(parsed_end >= info.st_size ? info.st_size - 1 : parsed_end);
+            end = (off_t)(parsed_end >= size ? size - 1 : parsed_end);
             status = 206;
           }
         }
@@ -224,7 +224,7 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
   (void)snprintf(content_length, sizeof(content_length), "%lld", (long long)length);
   char date[40] = "";
   struct tm modified;
-  if (gmtime_r(&info.st_mtime, &modified) != NULL) (void)strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &modified);
+  if (gmtime_r(&modified_at, &modified) != NULL) (void)strftime(date, sizeof(date), "%a, %d %b %Y %H:%M:%S GMT", &modified);
 
   (void)mg_response_header_start(connection, status);
   add_security_headers(connection);
@@ -240,7 +240,7 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
   if (date[0] != '\0') (void)add_header(connection, "Last-Modified", date);
   if (status == 206) {
     char content_range[96];
-    (void)snprintf(content_range, sizeof(content_range), "bytes %lld-%lld/%lld", (long long)start, (long long)end, (long long)info.st_size);
+    (void)snprintf(content_range, sizeof(content_range), "bytes %lld-%lld/%lld", (long long)start, (long long)end, (long long)size);
     (void)add_header(connection, "Content-Range", content_range);
   }
   const struct mg_request_info *ri = mg_get_request_info(connection);
@@ -259,11 +259,7 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
   }
   (void)mg_response_header_send(connection);
   if (status == 304 || is_head) return status;
-  FILE *file = fopen(path, "rb");
-  if (file == NULL || fseeko(file, start, SEEK_SET) != 0) {
-    if (file != NULL) fclose(file);
-    return -1;
-  }
+  if (fseeko(file, start, SEEK_SET) != 0) return -1;
   char buffer[65536];
   off_t remaining = length;
   while (remaining > 0) {
@@ -272,14 +268,27 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
     if (read_count == 0 || mg_write(connection, buffer, read_count) < 0) break;
     remaining -= (off_t)read_count;
   }
-  fclose(file);
   return remaining == 0 ? status : -1;
 }
 
 static int handle_health(struct mg_connection *connection, MpApp *app) {
   if (mp_database_ping(&app->database) != SQLITE_OK) return mp_send_text(connection, 503, "storage unavailable\n");
   json_object *body = json_object_new_object();
+  json_object *cache = json_object_new_object();
   if (body != NULL) json_object_object_add(body, "ok", json_object_new_boolean(1));
+  if (body != NULL && cache != NULL) {
+    MpCacheStats stats;
+    mp_cache_stats(app, &stats);
+    uint64_t requests = stats.hits + stats.misses;
+    json_object_object_add(cache, "l1_bytes", json_object_new_int64(stats.bytes));
+    json_object_object_add(cache, "l1_entries", json_object_new_uint64(stats.entries));
+    json_object_object_add(cache, "l1_hits", json_object_new_uint64(stats.hits));
+    json_object_object_add(cache, "l1_misses", json_object_new_uint64(stats.misses));
+    json_object_object_add(cache, "l1_hit_rate", json_object_new_double(requests == 0 ? 0.0 : (double)stats.hits / (double)requests));
+    json_object_object_add(body, "cache", cache);
+  } else if (cache != NULL) {
+    json_object_put(cache);
+  }
   return mp_send_json(connection, 200, body);
 }
 
@@ -348,8 +357,8 @@ static int handle_image(struct mg_connection *connection, MpApp *app, const char
   if (!valid_image_id(id)) return mp_send_text(connection, 404, "404 page not found\n");
   MpImage image;
   if (mp_database_get_image(&app->database, id, &image) != SQLITE_OK || image.deleted) return mp_send_text(connection, 404, "404 page not found\n");
-  char path[MP_PATH_MAX];
-  if (mp_cache_ensure(app, &image, path, sizeof(path)) != 0) {
+  MpCacheLease lease;
+  if (mp_cache_acquire(app, &image, &lease) != 0) {
     json_object *body = json_object_new_object();
     if (body != NULL) { json_object_object_add(body, "ok", json_object_new_boolean(0)); json_object_object_add(body, "error", json_object_new_string("image transfer temporarily unavailable")); }
     (void)mg_response_header_start(connection, 502);
@@ -364,7 +373,9 @@ static int handle_image(struct mg_connection *connection, MpApp *app, const char
     if (body != NULL) json_object_put(body);
     return 502;
   }
-  return send_image_file(connection, &image, path);
+  int result = send_image_file(connection, &image, lease.stream, lease.size_bytes, lease.modified_at);
+  mp_cache_release(app, &lease);
+  return result;
 }
 
 static int begin_request(struct mg_connection *connection) {

@@ -17,6 +17,9 @@
 #define MP_CACHE_FLIGHTS 16
 #define MP_MAX_CONCURRENT_UPLOADS 4
 #define MP_PATH_MAX 4096
+#define MP_CACHE_NAME_MAX 64
+
+typedef struct MpCacheIndex MpCacheIndex;
 
 typedef struct {
   char bind_addr[128];
@@ -71,6 +74,19 @@ typedef struct {
 } MpCacheFlight;
 
 typedef struct {
+  FILE *stream;
+  int64_t size_bytes;
+  time_t modified_at;
+} MpCacheLease;
+
+typedef struct {
+  int64_t bytes;
+  uint64_t entries;
+  uint64_t hits;
+  uint64_t misses;
+} MpCacheStats;
+
+typedef struct {
   char ip[48];
   time_t last_seen;
   unsigned hits;
@@ -80,7 +96,9 @@ typedef struct {
 typedef struct {
   MpConfig config;
   MpDatabase database;
+  MpCacheIndex *cache_index;
   pthread_mutex_t cache_mutex;
+  pthread_mutex_t cache_flight_mutex;
   pthread_cond_t cache_flight_available;
   MpCacheFlight cache_flights[MP_CACHE_FLIGHTS];
   pthread_mutex_t rate_mutex;
@@ -119,8 +137,12 @@ int mp_curl_init(void);
 void mp_curl_shutdown(void);
 int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result);
 int mp_telegram_fetch(MpApp *app, const MpImage *image, const char *output_path);
+int mp_cache_init(MpApp *app);
+void mp_cache_close(MpApp *app);
 int mp_cache_seed(MpApp *app, const MpImage *image, const char *source_path);
-int mp_cache_ensure(MpApp *app, const MpImage *image, char *path, size_t path_size);
+int mp_cache_acquire(MpApp *app, const MpImage *image, MpCacheLease *lease);
+void mp_cache_release(MpApp *app, MpCacheLease *lease);
+void mp_cache_stats(MpApp *app, MpCacheStats *stats);
 json_object *mp_image_result(const MpApp *app, const MpImage *image, const char *origin);
 int mp_send_json(struct mg_connection *connection, int status, json_object *body);
 int mp_send_text(struct mg_connection *connection, int status, const char *body);
