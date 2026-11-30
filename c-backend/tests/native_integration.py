@@ -5,6 +5,7 @@ import json
 import os
 import socket
 import sqlite3
+import statistics
 import struct
 import subprocess
 import sys
@@ -185,6 +186,15 @@ def process_rss_kib(pid):
     return None
 
 
+def sample_peak_rss_kib(pid, stop_event, peak):
+    while True:
+        current = process_rss_kib(pid)
+        if current is not None and (peak["rss_kib"] is None or current > peak["rss_kib"]):
+            peak["rss_kib"] = current
+        if stop_event.wait(0.01):
+            return
+
+
 def request(base, path, method="GET", data=None, headers=None):
     req = urllib.request.Request(base + path, data=data, headers=headers or {}, method=method)
     try:
@@ -305,6 +315,9 @@ def main():
         config_path.write_text(json.dumps(config), encoding="utf-8")
         process = subprocess.Popen([executable, "--config", str(config_path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         base = f"http://127.0.0.1:{api_port}"
+        rss_sampler_stop = None
+        rss_sampler = None
+        peak_rss = {"rss_kib": None}
         try:
             for _ in range(100):
                 if process.poll() is not None:
@@ -317,6 +330,15 @@ def main():
                     time.sleep(0.1)
             else:
                 raise RuntimeError("native service did not become ready")
+
+            peak_rss["rss_kib"] = process_rss_kib(process.pid)
+            rss_sampler_stop = threading.Event()
+            rss_sampler = threading.Thread(
+                target=sample_peak_rss_kib,
+                args=(process.pid, rss_sampler_stop, peak_rss),
+                daemon=True,
+            )
+            rss_sampler.start()
 
             status, headers, body = request(base, "/api/bootstrap")
             bootstrap = json.loads(body)
@@ -351,13 +373,22 @@ def main():
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
                 health_results = list(executor.map(lambda _: request(base, "/api/bootstrap"), range(120)))
             assert all(result[0] == 200 and json.loads(result[2])["ok"] for result in health_results)
-            metadata_started = time.perf_counter()
+            metadata_round_rates = []
+            metadata_round_elapsed_ms = []
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
-                metadata_results = list(executor.map(lambda _: request(base, "/api/file/aaaaaaaaaaaaaaaa/info"), range(120)))
-            metadata_elapsed = time.perf_counter() - metadata_started
-            assert all(result[0] == 200 and json.loads(result[2])["id"] == "aaaaaaaaaaaaaaaa" for result in metadata_results)
-            metadata_requests_per_second = len(metadata_results) / metadata_elapsed
-            process_rss = process_rss_kib(process.pid)
+                for _ in range(5):
+                    metadata_started = time.perf_counter()
+                    metadata_results = list(
+                        executor.map(lambda _: request(base, "/api/file/aaaaaaaaaaaaaaaa/info"), range(120))
+                    )
+                    metadata_elapsed = time.perf_counter() - metadata_started
+                    assert all(
+                        result[0] == 200 and json.loads(result[2])["id"] == "aaaaaaaaaaaaaaaa"
+                        for result in metadata_results
+                    )
+                    metadata_round_rates.append(len(metadata_results) / metadata_elapsed)
+                    metadata_round_elapsed_ms.append(metadata_elapsed * 1000)
+            metadata_requests_per_second = statistics.median(metadata_round_rates)
 
             form, content_type = multipart_file(image_bytes)
             status, _, body = request(base, "/upload", "POST", form, {"Content-Type": content_type})
@@ -504,10 +535,15 @@ def main():
                 upload_form, upload_type = multipart_file(image_bytes)
                 return request(base, "/upload", "POST", upload_form, {"Content-Type": upload_type})
 
-            concurrent_write_started = time.perf_counter()
+            upload_round_rates = []
+            concurrent_write_results = []
             with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-                concurrent_write_results = list(executor.map(concurrent_upload, range(24)))
-            concurrent_write_elapsed = time.perf_counter() - concurrent_write_started
+                for _ in range(5):
+                    concurrent_write_started = time.perf_counter()
+                    round_results = list(executor.map(concurrent_upload, range(24)))
+                    concurrent_write_elapsed = time.perf_counter() - concurrent_write_started
+                    upload_round_rates.append(len(round_results) / concurrent_write_elapsed)
+                    concurrent_write_results.extend(round_results)
             concurrent_write_batches = []
             concurrent_write_images = []
             for status, _, response_body in concurrent_write_results:
@@ -518,10 +554,19 @@ def main():
                 concurrent_write_images.append(response["images"][0]["id"])
             assert len(set(concurrent_write_batches)) == 24
             assert len(set(concurrent_write_images)) == 24
-            concurrent_uploads_per_second = len(concurrent_write_results) / concurrent_write_elapsed
+            concurrent_uploads_per_second_median = statistics.median(upload_round_rates)
+            if rss_sampler_stop is not None:
+                rss_sampler_stop.set()
+            if rss_sampler is not None:
+                rss_sampler.join(timeout=2)
+            process_rss = peak_rss["rss_kib"]
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "concurrent_uploads": len(concurrent_write_results), "upload_concurrency": 4, "concurrent_uploads_per_second": round(concurrent_uploads_per_second, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_startup_index": True, "l1_cache_lru_eviction": True, "l1_cache_hot_reads": len(hot_reads), "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1), "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"], "l1_cache_bytes": final_health["cache"]["l1_bytes"], "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_rounds": len(metadata_round_rates), "metadata_read_requests_per_round": 120, "metadata_read_concurrency": 24, "metadata_read_requests_per_second_median": round(metadata_requests_per_second, 1), "metadata_read_requests_per_second_min": round(min(metadata_round_rates), 1), "metadata_read_requests_per_second_max": round(max(metadata_round_rates), 1), "metadata_read_elapsed_ms_median": round(statistics.median(metadata_round_elapsed_ms), 1), "concurrent_upload_rounds": len(upload_round_rates), "concurrent_uploads_per_round": 24, "concurrent_uploads": len(concurrent_write_results), "upload_concurrency": 4, "concurrent_uploads_per_second_median": round(concurrent_uploads_per_second_median, 1), "concurrent_uploads_per_second_min": round(min(upload_round_rates), 1), "concurrent_uploads_per_second_max": round(max(upload_round_rates), 1), "process_peak_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_startup_index": True, "l1_cache_lru_eviction": True, "l1_cache_hot_reads": len(hot_reads), "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1), "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"], "l1_cache_bytes": final_health["cache"]["l1_bytes"], "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
+            if rss_sampler_stop is not None:
+                rss_sampler_stop.set()
+            if rss_sampler is not None:
+                rss_sampler.join(timeout=2)
             if process.poll() is None:
                 process.terminate()
                 try:

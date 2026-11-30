@@ -77,11 +77,20 @@ jobs:
               raise SystemExit("native integration did not emit its passing metrics")
 
           metrics = {
-              "metadata_read_requests_per_second": result["metadata_read_requests_per_second"],
+              "metadata_read_rounds": result["metadata_read_rounds"],
+              "metadata_read_requests_per_round": result["metadata_read_requests_per_round"],
+              "metadata_read_concurrency": result["metadata_read_concurrency"],
+              "metadata_read_requests_per_second_median": result["metadata_read_requests_per_second_median"],
+              "metadata_read_requests_per_second_min": result["metadata_read_requests_per_second_min"],
+              "metadata_read_requests_per_second_max": result["metadata_read_requests_per_second_max"],
+              "concurrent_upload_rounds": result["concurrent_upload_rounds"],
+              "concurrent_uploads_per_round": result["concurrent_uploads_per_round"],
               "concurrent_uploads": result["concurrent_uploads"],
               "upload_concurrency": result["upload_concurrency"],
-              "concurrent_uploads_per_second": result["concurrent_uploads_per_second"],
-              "process_rss_kib": result["process_rss_kib"],
+              "concurrent_uploads_per_second_median": result["concurrent_uploads_per_second_median"],
+              "concurrent_uploads_per_second_min": result["concurrent_uploads_per_second_min"],
+              "concurrent_uploads_per_second_max": result["concurrent_uploads_per_second_max"],
+              "process_peak_rss_kib": result["process_peak_rss_kib"],
               "l1_cache_hit_rate": result["l1_cache_hit_rate"],
               "l1_cache_bytes": result["l1_cache_bytes"],
           }
