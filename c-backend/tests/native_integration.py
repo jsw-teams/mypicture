@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+import concurrent.futures
+import http.client
+import json
+import os
+import socket
+import sqlite3
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+from email import policy
+from email.parser import BytesParser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+
+def png_chunk(kind, data):
+    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+
+def small_png():
+    header = struct.pack(">IIBBBBB", 2, 1, 8, 6, 0, 0, 0)
+    pixels = b"\x00\xff\x00\x00\xff\x00\x00\xff\xff"
+    return b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) + png_chunk(b"IDAT", zlib.compress(pixels)) + png_chunk(b"IEND", b"")
+
+
+def padded_png():
+    image = small_png()
+    metadata = png_chunk(b"tEXt", b"Comment\x00" + (b"stream-test-" * 12000))
+    return image[:-12] + metadata + image[-12:]
+
+
+class GatewayHandler(BaseHTTPRequestHandler):
+    def do_POST(self):
+        self.server.requests.append(("POST", self.path))
+        if self.path == "/bottest-bot-token/getFile":
+            length = int(self.headers.get("Content-Length", "0"))
+            fields = urllib.parse.parse_qs(self.rfile.read(length).decode("ascii"))
+            if fields.get("file_id") != ["telegram-file-id"]:
+                self.send_error(404, "unknown file")
+                return
+            payload = {"ok": True, "result": {"file_id": "telegram-file-id", "file_path": "documents/fallback.png"}}
+            encoded = json.dumps(payload).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(encoded)))
+            self.end_headers()
+            self.wfile.write(encoded)
+            return
+        if self.path not in ("/upload", "/bottest-bot-token/sendDocument"):
+            self.send_error(404)
+            return
+        if self.path == "/upload" and self.server.fallback_mode:
+            self.send_error(404, "custom route disabled")
+            return
+        length = int(self.headers.get("Content-Length", "0"))
+        body = self.rfile.read(length)
+        content_type = self.headers.get("Content-Type", "")
+        envelope = BytesParser(policy=policy.default).parsebytes(
+            (f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n").encode() + body
+        )
+        fields = {}
+        uploaded = None
+        filename = ""
+        for part in envelope.iter_parts():
+            name = part.get_param("name", header="content-disposition")
+            if part.get_filename() is not None:
+                filename = part.get_filename()
+                uploaded = part.get_payload(decode=True)
+            else:
+                fields[name] = part.get_payload(decode=True).decode("utf-8")
+        custom_upload = self.path == "/upload"
+        token_valid = fields.get("bot_token") == "test-bot-token" if custom_upload else self.path.startswith("/bottest-bot-token/")
+        if not token_valid or fields.get("chat_id") != "test-chat-id" or uploaded is None:
+            self.send_error(400, "missing gateway fields")
+            return
+        file_id = "gateway-file-id" if custom_upload else "telegram-file-id"
+        self.server.files[file_id] = uploaded
+        self.server.filename = filename
+        if custom_upload:
+            payload = {
+                "ok": True,
+                "file_id": file_id,
+                "file_unique_id": "gateway-unique-id",
+                "message_id": 71,
+                "file_name": filename,
+                "mime_type": "image/png",
+                "size": len(uploaded),
+            }
+        else:
+            payload = {
+                "ok": True,
+                "result": {
+                    "message_id": 72,
+                    "document": {
+                        "file_id": file_id,
+                        "file_unique_id": "telegram-unique-id",
+                        "file_name": filename,
+                        "mime_type": "image/png",
+                        "file_size": len(uploaded),
+                    },
+                },
+            }
+        encoded = json.dumps(payload).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(encoded)))
+        self.end_headers()
+        self.wfile.write(encoded)
+
+    def do_GET(self):
+        self.server.requests.append(("GET", self.path))
+        parsed = urllib.parse.urlsplit(self.path)
+        if parsed.path.startswith("/file/bottest-bot-token/documents/"):
+            data = self.server.files.get("telegram-file-id")
+            if data is None:
+                self.send_error(404, "unknown file")
+                return
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+            return
+        if parsed.path != "/fetch":
+            self.send_error(404)
+            return
+        if self.server.fallback_mode:
+            self.send_error(404, "custom route disabled")
+            return
+        query = urllib.parse.parse_qs(parsed.query)
+        file_id = query.get("file_id", [""])[0]
+        if file_id not in self.server.files:
+            self.send_error(404, "unknown file")
+            return
+        self.server.fetch_count += 1
+        self.server.fetches[file_id] = self.server.fetches.get(file_id, 0) + 1
+        if self.server.slow_fetch:
+            time.sleep(0.15)
+        data = self.server.files[file_id]
+        self.send_response(200)
+        self.send_header("Content-Type", "image/png")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def log_message(self, fmt, *args):
+        return
+
+
+def free_port():
+    with socket.socket() as server_socket:
+        server_socket.bind(("127.0.0.1", 0))
+        return server_socket.getsockname()[1]
+
+
+def request(base, path, method="GET", data=None, headers=None):
+    req = urllib.request.Request(base + path, data=data, headers=headers or {}, method=method)
+    try:
+        response = urllib.request.urlopen(req, timeout=15)
+    except urllib.error.HTTPError as error:
+        response = error
+    with response:
+        return response.status, response.headers, response.read()
+
+
+def request_chunked(base, path, data, content_type):
+    parsed = urllib.parse.urlsplit(base)
+    connection = http.client.HTTPConnection(parsed.hostname, parsed.port, timeout=15)
+    connection.putrequest("POST", path)
+    connection.putheader("Transfer-Encoding", "chunked")
+    connection.putheader("Content-Type", content_type)
+    connection.endheaders()
+    for offset in range(0, len(data), 4096):
+        chunk = data[offset : offset + 4096]
+        connection.send(f"{len(chunk):X}\r\n".encode("ascii") + chunk + b"\r\n")
+    connection.send(b"0\r\n\r\n")
+    response = connection.getresponse()
+    result = response.status, response.headers, response.read()
+    connection.close()
+    return result
+
+
+def multipart_file(data):
+    boundary = "mypicture-integration-boundary"
+    body = (
+        f"--{boundary}\r\n"
+        'Content-Disposition: form-data; name="files"; filename="sample.png"\r\n'
+        "Content-Type: image/png\r\n\r\n"
+    ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
+    return body, f"multipart/form-data; boundary={boundary}"
+
+
+def main():
+    executable = str(Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory(prefix="mypicture-native-") as directory:
+        root = Path(directory)
+        gateway = ThreadingHTTPServer(("127.0.0.1", 0), GatewayHandler)
+        image_bytes = padded_png()
+        gateway.files = {"legacy-file-id": image_bytes}
+        gateway.fetch_count = 0
+        gateway.fetches = {}
+        gateway.requests = []
+        gateway.slow_fetch = False
+        gateway.fallback_mode = False
+        gateway_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
+        gateway_thread.start()
+
+        api_port = free_port()
+        database_path = root / "mypicture.sqlite"
+        legacy_batch_id = "legacybatch00000000000"
+        database = sqlite3.connect(database_path)
+        try:
+            database.executescript(
+                """
+                CREATE TABLE upload_batches (
+                  id TEXT PRIMARY KEY, source_ip TEXT NOT NULL DEFAULT '',
+                  user_agent TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+                );
+                CREATE TABLE images (
+                  id TEXT PRIMARY KEY, batch_id TEXT NOT NULL DEFAULT '', original_filename TEXT NOT NULL,
+                  mime_type TEXT NOT NULL, size_bytes INTEGER NOT NULL, sha256 TEXT NOT NULL,
+                  width INTEGER NOT NULL DEFAULT 0, height INTEGER NOT NULL DEFAULT 0,
+                  telegram_chat_id TEXT NOT NULL, telegram_message_id INTEGER NOT NULL,
+                  telegram_file_id TEXT NOT NULL, telegram_unique_id TEXT NOT NULL,
+                  access_mode TEXT NOT NULL DEFAULT 'public', geo_policy_mode TEXT NOT NULL DEFAULT 'none',
+                  geo_countries TEXT NOT NULL DEFAULT '', hotlink_policy TEXT NOT NULL DEFAULT 'allow',
+                  require_confirm INTEGER NOT NULL DEFAULT 0, sensitive_mode TEXT NOT NULL DEFAULT 'normal',
+                  sensitive_reason TEXT NOT NULL DEFAULT '', sensitive_note TEXT NOT NULL DEFAULT '',
+                  deleted_at TEXT, delete_reason TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+                  updated_at TEXT NOT NULL, FOREIGN KEY(batch_id) REFERENCES upload_batches(id)
+                );
+                CREATE INDEX idx_images_batch_id ON images(batch_id);
+                CREATE INDEX idx_images_sha256 ON images(sha256);
+                CREATE INDEX idx_images_created_at ON images(created_at);
+                """
+            )
+            database.execute(
+                "INSERT INTO upload_batches(id,source_ip,user_agent,created_at) VALUES(?,?,?,?)",
+                (legacy_batch_id, "192.0.2.50", "legacy-test", "2026-11-29T12:00:00Z"),
+            )
+            database.execute(
+                "INSERT INTO images(id,batch_id,original_filename,mime_type,size_bytes,sha256,width,height,"
+                "telegram_chat_id,telegram_message_id,telegram_file_id,telegram_unique_id,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (
+                    "aaaaaaaaaaaaaaaa", legacy_batch_id, "legacy.png", "image/png", len(image_bytes),
+                    "a" * 64, 2, 1, "test-chat-id", 70, "legacy-file-id", "legacy-unique-id",
+                    "2026-11-29T12:00:00Z", "2026-11-29T12:00:00Z",
+                ),
+            )
+            database.commit()
+        finally:
+            database.close()
+        config = {
+            "bind_addr": f"127.0.0.1:{api_port}",
+            "database_dsn": str(database_path),
+            "temp_dir": str(root / "tmp"),
+            "cache_dir": str(root / "cache"),
+            "cache_max_bytes": 1048576,
+            "tgbots_base_url": f"http://127.0.0.1:{gateway.server_port}",
+            "media_base_url": "https://api.js.gripe/media",
+            "telegram_bot_token": "test-bot-token",
+            "telegram_chat_id": "test-chat-id",
+            "upload_max_bytes": 524288,
+            "upload_rate_limit_per_min": 50,
+            "allowed_mimes": "image/png",
+            "worker_threads": 12,
+        }
+        config_path = root / "config.json"
+        config_path.write_text(json.dumps(config), encoding="utf-8")
+        process = subprocess.Popen([executable, "--config", str(config_path)], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        base = f"http://127.0.0.1:{api_port}"
+        try:
+            for _ in range(100):
+                if process.poll() is not None:
+                    raise RuntimeError(f"native service exited: {process.stderr.read().decode(errors='replace')}")
+                try:
+                    status, _, _ = request(base, "/healthz")
+                    if status == 200:
+                        break
+                except (OSError, urllib.error.URLError):
+                    time.sleep(0.1)
+            else:
+                raise RuntimeError("native service did not become ready")
+
+            status, headers, body = request(base, "/api/bootstrap")
+            bootstrap = json.loads(body)
+            assert status == 200 and bootstrap["upload"]["available"] is True
+            assert headers.get("X-Content-Type-Options") == "nosniff"
+            status, _, body = request(base, f"/api/uploads/{legacy_batch_id}")
+            assert status == 200 and json.loads(body)["images"][0]["id"] == "aaaaaaaaaaaaaaaa"
+            status, _, body = request(base, "/api/file/aaaaaaaaaaaaaaaa/info")
+            assert status == 200 and json.loads(body)["name"] == "legacy.png"
+            status, _, body = request(base, "/file/aaaaaaaaaaaaaaaa")
+            assert status == 200 and body == image_bytes
+            assert gateway.fetches.get("legacy-file-id") == 1, "C should read and serve records created by the existing Go schema"
+            with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
+                health_results = list(executor.map(lambda _: request(base, "/api/bootstrap"), range(120)))
+            assert all(result[0] == 200 and json.loads(result[2])["ok"] for result in health_results)
+
+            form, content_type = multipart_file(image_bytes)
+            status, _, body = request(base, "/upload", "POST", form, {"Content-Type": content_type})
+            assert status == 200, body.decode(errors="replace")
+            uploaded = json.loads(body)
+            assert uploaded["ok"] and uploaded["count"] == 1 and len(uploaded["images"]) == 1
+            image = uploaded["images"][0]
+            assert image["name"] == "sample.png" and image["mime_type"] == "image/png"
+            assert image["width"] == 2 and image["height"] == 1
+            assert image["url"] == f"https://api.js.gripe/media/{image['id']}"
+            image_id = image["id"]
+
+            status, _, body = request(base, f"/api/file/{image_id}/info")
+            assert status == 200 and json.loads(body)["id"] == image_id
+            status, _, body = request(base, f"/api/uploads/{uploaded['batch_id']}")
+            assert status == 200 and json.loads(body)["images"][0]["id"] == image_id
+
+            status, headers, body = request(base, f"/file/{image_id}")
+            assert status == 200 and body == image_bytes and headers.get("ETag")
+            assert headers.get("Cache-Tag") == f"img:{image_id}"
+            assert gateway.fetches.get("gateway-file-id", 0) == 0, "new upload should seed the 5 GiB-bounded L1 cache"
+
+            etag = headers["ETag"]
+            status, _, body = request(base, f"/file/{image_id}", headers={"If-None-Match": etag})
+            assert status == 304 and body == b""
+            status, headers, body = request(base, f"/file/{image_id}", headers={"Range": "bytes=0-7"})
+            assert status == 206 and body == image_bytes[:8] and headers.get("Content-Range", "").startswith("bytes 0-7/")
+            status, _, body = request(base, f"/file/{image_id}", "HEAD")
+            assert status == 200 and body == b""
+
+            cache_files = list((root / "cache").glob(f"{image_id}.*"))
+            assert len(cache_files) == 1
+            cache_files[0].unlink()
+            gateway.slow_fetch = True
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                results = list(executor.map(lambda _: request(base, f"/file/{image_id}"), range(8)))
+            assert all(result[0] == 200 and result[2] == image_bytes for result in results)
+            assert gateway.fetches.get("gateway-file-id") == 1, "parallel L1 misses for one immutable image should share one upstream fetch"
+            assert list((root / "cache").glob(f"{image_id}.*")), "origin fetch should atomically refill L1"
+
+            gateway.fallback_mode = True
+            fallback_form, fallback_content_type = multipart_file(image_bytes)
+            status, _, body = request_chunked(base, "/upload", fallback_form, fallback_content_type)
+            assert status == 200, body.decode(errors="replace")
+            fallback_upload = json.loads(body)
+            assert fallback_upload["ok"] and fallback_upload["images"][0]["id"]
+            fallback_image_id = fallback_upload["images"][0]["id"]
+            fallback_cache = list((root / "cache").glob(f"{fallback_image_id}.*"))
+            assert len(fallback_cache) == 1
+            fallback_cache[0].unlink()
+            status, _, body = request(base, f"/file/{fallback_image_id}")
+            assert status == 200 and body == image_bytes, (body[:160], gateway.requests)
+            assert list((root / "cache").glob(f"{fallback_image_id}.*")), "Bot API fallback should refill L1"
+
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+        finally:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=5)
+            gateway.shutdown()
+            gateway.server_close()
+            gateway_thread.join(timeout=2)
+
+
+if __name__ == "__main__":
+    main()

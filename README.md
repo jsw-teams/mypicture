@@ -1,6 +1,6 @@
 # MyPicture
 
-MyPicture is a small static upload and preview site backed by a Go API. Its public frontend is authored as Markdown and reusable EdgePress elements; the API stores image metadata in SQLite and sends uploaded files to the configured TGBots gateway. The US API node keeps a bounded L1 file cache (up to 5 GiB); api.js.gripe serves public media through its Worker L2 cache.
+MyPicture is a small static upload and preview site backed by an API. Its public frontend is authored as Markdown and reusable EdgePress elements; the API stores image metadata in SQLite and sends uploaded files to the configured TGBots gateway. The US API node keeps a bounded L1 file cache (up to 5 GiB); api.js.gripe serves public media through its Worker L2 cache.
 
 The frontend has no administrator panel or account system. It supports selecting, dragging, uploading, locally previewing, and copying links for images.
 
@@ -22,7 +22,24 @@ edgepress build
 
 The output is frontend/dist/. Deploy it to the future upload hostname after that hostname is assigned. The browser sends anonymous upload and bootstrap requests to https://api.js.gripe; no API credentials are placed in the static site. Selected images stay in local object URLs until the user starts an upload.
 
-## Go API
+## Native C API
+
+The native API rewrite is implemented in `c-backend/` in C17. It uses CivetWeb for HTTP, SQLite's official C library for metadata storage, libcurl for the TGBots and Telegram transfers, OpenSSL for image IDs and hashes, and json-c for API/config data. The SQLite tables remain compatible with the existing Go service, so the C binary can read the current database without a data conversion.
+
+The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and Bot API fallback, streamed media responses, HTTP ranges and conditional requests. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The US L1 cache is capped at 5 GiB; concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
+
+Build and run on a Linux host with CMake, a C17 compiler, SQLite3, libcurl, OpenSSL, json-c, pkg-config, and pthreads:
+
+~~~sh
+cmake -S c-backend -B c-backend/build -DCMAKE_BUILD_TYPE=Release
+cmake --build c-backend/build --parallel
+python3 c-backend/tests/native_integration.py c-backend/build/mypicture-native
+c-backend/build/mypicture-native --config configs/config.json
+~~~
+
+The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, concurrent metadata requests, regular and chunked uploads, both Telegram paths, cache fill/coalescing, and image range/ETag/HEAD behavior. The C version has passed this check and a local Windows CMake build. Keep the Go binary as the production service until the Linux CI build, deployment package, and live API cutover have all been verified.
+
+## Go API compatibility baseline
 
 Requirements: Go 1.19 or newer and CGO enabled for SQLite.
 
@@ -57,8 +74,8 @@ The public upload API is anonymous and uses no cookies. The Worker streams uploa
 
 ## Deployment
 
-Run the Go API on the US server only. The static frontend is deployed separately through EdgePress's configured static deployment process. api.js.gripe handles international media delivery and the Worker L2 cache. Do not configure an upload hostname until its name and DNS are provided.
+The currently deployed US API is still Go. Keep it serving production traffic until the C Linux build, deployment package, and live API checks pass; then replace `/opt/mypicture/mypicture` with the C binary through the existing systemd service. The API runs on the US server only. The static frontend is deployed separately through EdgePress's configured static deployment process. api.js.gripe handles international media delivery and the Worker L2 cache. Do not configure an upload hostname until its name and DNS are provided.
 
 Install the API as the dedicated `mypicture` system user with `deploy/systemd/mypicture.service`. Keep `/etc/mypicture/config.json` readable only by root and the service group, bind the API to `127.0.0.1:8080`, and store SQLite, temporary files, and the 5 GiB L1 cache under `/var/lib/mypicture`. Set `telegram_bot_token` and `telegram_chat_id` in that private config before enabling uploads. Until both values are set, `/api/bootstrap` reports `upload.available: false`; the browser keeps local image selection and previews available while disabling upload.
 
-The scheduled GitHub verification workflow checks Go tests, audits the resolved EdgePress dependency, and rebuilds the static frontend. It does not publish a hostname or deploy server credentials.
+The scheduled GitHub verification workflow builds and exercises the C API, runs the Go compatibility tests, audits the resolved EdgePress dependency, and rebuilds the static frontend. It does not publish a hostname or deploy server credentials.

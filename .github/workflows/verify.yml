@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  native:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake ninja-build libsqlite3-dev libcurl4-openssl-dev libssl-dev libjson-c-dev pkg-config
+      - name: Configure C backend
+        run: cmake -S c-backend -B c-backend/build -G Ninja -DCMAKE_BUILD_TYPE=Release
+      - name: Build C backend
+        run: cmake --build c-backend/build --parallel 2
+      - name: Run C API integration check
+        run: python3 c-backend/tests/native_integration.py c-backend/build/mypicture-native
+
   go:
     runs-on: ubuntu-24.04
     steps:
