@@ -552,8 +552,8 @@ def main():
                 assert response["ok"] and response["count"] == 1 and len(response["images"]) == 1
                 concurrent_write_batches.append(response["batch_id"])
                 concurrent_write_images.append(response["images"][0]["id"])
-            assert len(set(concurrent_write_batches)) == 24
-            assert len(set(concurrent_write_images)) == 24
+            assert len(set(concurrent_write_batches)) == len(concurrent_write_results)
+            assert len(set(concurrent_write_images)) == len(concurrent_write_results)
             concurrent_uploads_per_second_median = statistics.median(upload_round_rates)
             if rss_sampler_stop is not None:
                 rss_sampler_stop.set()
