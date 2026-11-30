@@ -161,6 +161,17 @@ def free_port():
         return server_socket.getsockname()[1]
 
 
+def process_rss_kib(pid):
+    status_file = Path("/proc") / str(pid) / "status"
+    try:
+        for line in status_file.read_text(encoding="ascii").splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1])
+    except OSError:
+        pass
+    return None
+
+
 def request(base, path, method="GET", data=None, headers=None):
     req = urllib.request.Request(base + path, data=data, headers=headers or {}, method=method)
     try:
@@ -320,6 +331,13 @@ def main():
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
                 health_results = list(executor.map(lambda _: request(base, "/api/bootstrap"), range(120)))
             assert all(result[0] == 200 and json.loads(result[2])["ok"] for result in health_results)
+            metadata_started = time.perf_counter()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
+                metadata_results = list(executor.map(lambda _: request(base, "/api/file/aaaaaaaaaaaaaaaa/info"), range(120)))
+            metadata_elapsed = time.perf_counter() - metadata_started
+            assert all(result[0] == 200 and json.loads(result[2])["id"] == "aaaaaaaaaaaaaaaa" for result in metadata_results)
+            metadata_requests_per_second = len(metadata_results) / metadata_elapsed
+            process_rss = process_rss_kib(process.pid)
 
             form, content_type = multipart_file(image_bytes)
             status, _, body = request(base, "/upload", "POST", form, {"Content-Type": content_type})
@@ -374,7 +392,7 @@ def main():
             assert status == 200 and body == image_bytes, (body[:160], gateway.requests)
             assert list((root / "cache").glob(f"{fallback_image_id}.*")), "Bot API fallback should refill L1"
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
             if process.poll() is None:
                 process.terminate()
