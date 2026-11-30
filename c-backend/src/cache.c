@@ -17,7 +17,7 @@
 #endif
 
 typedef struct {
-  char path[MP_PATH_MAX];
+  char name[256];
   off_t size;
   struct timespec modified;
 } CacheEntry;
@@ -98,13 +98,15 @@ static int trim_cache_locked(MpApp *app, const char *target, off_t incoming_size
     struct stat info;
     if (stat(path, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0) continue;
     if (strcmp(path, target) == 0) { replaced = info.st_size; continue; }
+    size_t name_size = strlen(entry->d_name);
+    if (name_size >= sizeof(((CacheEntry *)0)->name)) continue;
     if (count == capacity) {
       size_t next = capacity == 0 ? 64 : capacity * 2;
       CacheEntry *resized = realloc(entries, next * sizeof(*entries));
       if (resized == NULL) { free(entries); closedir(directory); return -1; }
       entries = resized; capacity = next;
     }
-    (void)snprintf(entries[count].path, sizeof(entries[count].path), "%s", path);
+    memcpy(entries[count].name, entry->d_name, name_size + 1);
     entries[count].size = info.st_size;
     entries[count].modified = file_modified_time(&info);
     total += info.st_size;
@@ -115,7 +117,11 @@ static int trim_cache_locked(MpApp *app, const char *target, off_t incoming_size
   if (projected > app->config.cache_max_bytes) {
     qsort(entries, count, sizeof(*entries), compare_lru);
     for (size_t i = 0; i < count && projected > app->config.cache_max_bytes; ++i) {
-      if (unlink(entries[i].path) == 0 || errno == ENOENT) projected -= entries[i].size;
+      char path[MP_PATH_MAX];
+      int length = snprintf(path, sizeof(path), "%s/%s", app->config.cache_dir, entries[i].name);
+      if (length > 0 && (size_t)length < sizeof(path) && (unlink(path) == 0 || errno == ENOENT)) {
+        projected -= entries[i].size;
+      }
     }
   }
   free(entries);

@@ -392,7 +392,26 @@ def main():
             assert status == 200 and body == image_bytes, (body[:160], gateway.requests)
             assert list((root / "cache").glob(f"{fallback_image_id}.*")), "Bot API fallback should refill L1"
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            gateway.fallback_mode = False
+            cache_dir = root / "cache"
+            for entry in cache_dir.iterdir():
+                if entry.is_file():
+                    entry.unlink()
+            oldest = cache_dir / "oldest.bin"
+            recent = cache_dir / "recent.bin"
+            oldest.write_bytes(b"o" * (700 * 1024))
+            recent.write_bytes(b"r" * (400 * 1024))
+            now = time.time()
+            os.utime(oldest, (now - 3600, now - 3600))
+            os.utime(recent, (now - 60, now - 60))
+            eviction_form, eviction_content_type = multipart_file(image_bytes)
+            status, _, body = request(base, "/upload", "POST", eviction_form, {"Content-Type": eviction_content_type})
+            assert status == 200, body.decode(errors="replace")
+            assert not oldest.exists() and recent.exists(), "cache overflow should evict the least recently used file first"
+            cached_total = sum(entry.stat().st_size for entry in cache_dir.iterdir() if entry.is_file())
+            assert cached_total <= 1048576, "L1 cache must stay within its configured byte limit"
+
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_lru_eviction": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
             if process.poll() is None:
                 process.terminate()
