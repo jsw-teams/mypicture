@@ -58,9 +58,9 @@ Copy configs/config.example.json to configs/config.json and set the Telegram cre
 
 Never commit bot credentials.
 
-## Public API routes
+## API routes
 
-- GET /healthz — storage and process health.
+- GET /healthz — native process and SQLite health check for the local service monitor. The public Worker does not expose this origin-only route.
 - GET /api/bootstrap — upload limits and public media base URL.
 - POST /upload — multipart upload; repeat the files field for multiple images.
 - GET /api/uploads/{batch} — retrieve the successful images in an upload batch.
