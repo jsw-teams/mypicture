@@ -14,6 +14,7 @@
 #define MP_MAX_CACHE_BYTES (5LL * 1024LL * 1024LL * 1024LL)
 #define MP_DB_READERS 16
 #define MP_RATE_SLOTS 4096
+#define MP_RATE_WINDOW_SECONDS 60
 #define MP_CACHE_FLIGHTS 16
 #define MP_MAX_CONCURRENT_UPLOADS 4
 #define MP_PATH_MAX 4096
@@ -89,8 +90,8 @@ typedef struct {
 typedef struct {
   char ip[48];
   time_t last_seen;
-  unsigned hits;
-  time_t hit_times[64];
+  uint64_t hits;
+  uint32_t hit_buckets[MP_RATE_WINDOW_SECONDS];
 } MpRateSlot;
 
 typedef struct {

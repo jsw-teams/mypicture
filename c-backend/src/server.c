@@ -117,25 +117,32 @@ int mp_rate_allow(MpApp *app, const char *ip) {
     }
   }
   if (slot == NULL) slot = &app->rate_slots[first];
-  if (strcmp(slot->ip, ip) != 0 || now - slot->last_seen > 120) {
+  if (strcmp(slot->ip, ip) != 0 || now < slot->last_seen || now - slot->last_seen > 120) {
     memset(slot, 0, sizeof(*slot));
     (void)snprintf(slot->ip, sizeof(slot->ip), "%s", ip);
+    slot->last_seen = now;
+  } else {
+    time_t elapsed = now - slot->last_seen;
+    if (elapsed >= MP_RATE_WINDOW_SECONDS) {
+      memset(slot->hit_buckets, 0, sizeof(slot->hit_buckets));
+      slot->hits = 0;
+    } else {
+      for (time_t second = 1; second <= elapsed; ++second) {
+        size_t expired = (size_t)((slot->last_seen + second) % MP_RATE_WINDOW_SECONDS);
+        slot->hits -= slot->hit_buckets[expired];
+        slot->hit_buckets[expired] = 0;
+      }
+    }
+    slot->last_seen = now;
   }
-  slot->last_seen = now;
-  time_t recent[64];
-  unsigned kept = 0;
-  for (unsigned i = 0; i < slot->hits; ++i) {
-    if (now - slot->hit_times[i] < 60) recent[kept++] = slot->hit_times[i];
-  }
-  slot->hits = kept;
-  memcpy(slot->hit_times, recent, kept * sizeof(recent[0]));
-  int limit = app->config.upload_rate_limit_per_min;
-  if (limit > 64) limit = 64;
-  if ((int)slot->hits >= limit) {
+  uint64_t limit = (uint64_t)app->config.upload_rate_limit_per_min;
+  if (slot->hits >= limit) {
     pthread_mutex_unlock(&app->rate_mutex);
     return 0;
   }
-  if (slot->hits < 64) slot->hit_times[slot->hits++] = now;
+  size_t bucket = (size_t)(now % MP_RATE_WINDOW_SECONDS);
+  ++slot->hit_buckets[bucket];
+  ++slot->hits;
   pthread_mutex_unlock(&app->rate_mutex);
   return 1;
 }
