@@ -42,7 +42,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.server.requests.append(("POST", self.path))
         if self.path == "/bottest-bot-token/getFile":
             length = int(self.headers.get("Content-Length", "0"))
-            fields = urllib.parse.parse_qs(self.rfile.read(length).decode("ascii"))
+            post_body = self.rfile.read(length).decode("ascii")
+            self.server.post_bodies.append((self.path, post_body))
+            fields = urllib.parse.parse_qs(post_body)
             if fields.get("file_id") != ["telegram-file-id"]:
                 self.send_error(404, "unknown file")
                 return
@@ -224,6 +226,7 @@ def main():
         gateway.fetch_attempts = 0
         gateway.fetches = {}
         gateway.requests = []
+        gateway.post_bodies = []
         gateway.slow_fetch = False
         gateway.fail_fetch = False
         gateway.fallback_mode = False
@@ -392,6 +395,7 @@ def main():
             assert all(result[0] == 502 for result in failed_results)
             assert gateway.fetch_attempts - before_failed_flight == 1, "concurrent requests should share one failed upstream fetch"
             gateway.fail_fetch = False
+            gateway.slow_fetch = False
             status, _, body = request(base, f"/file/{image_id}")
             assert status == 200 and body == image_bytes, "a later request should retry after the shared upstream failure"
             assert gateway.fetch_attempts - before_failed_flight == 2
@@ -407,7 +411,10 @@ def main():
             assert len(fallback_cache) == 1
             fallback_cache[0].unlink()
             status, _, body = request(base, f"/file/{fallback_image_id}")
-            assert status == 200 and body == image_bytes, (body[:160], gateway.requests)
+            assert status == 200 and body == image_bytes, (
+                body[:160], gateway.requests, gateway.post_bodies,
+                gateway.fail_fetch, gateway.fallback_mode,
+            )
             assert list((root / "cache").glob(f"{fallback_image_id}.*")), "Bot API fallback should refill L1"
 
             gateway.fallback_mode = False
