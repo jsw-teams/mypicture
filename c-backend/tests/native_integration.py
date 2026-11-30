@@ -387,19 +387,6 @@ def main():
             assert gateway.fetches.get("gateway-file-id") == 1, "parallel L1 misses for one immutable image should share one upstream fetch"
             assert list((root / "cache").glob(f"{image_id}.*")), "origin fetch should atomically refill L1"
 
-            list((root / "cache").glob(f"{image_id}.*"))[0].unlink()
-            gateway.fail_fetch = True
-            before_failed_flight = gateway.fetch_attempts
-            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
-                failed_results = list(executor.map(lambda _: request(base, f"/file/{image_id}"), range(8)))
-            assert all(result[0] == 502 for result in failed_results)
-            assert gateway.fetch_attempts - before_failed_flight == 1, "concurrent requests should share one failed upstream fetch"
-            gateway.fail_fetch = False
-            gateway.slow_fetch = False
-            status, _, body = request(base, f"/file/{image_id}")
-            assert status == 200 and body == image_bytes, "a later request should retry after the shared upstream failure"
-            assert gateway.fetch_attempts - before_failed_flight == 2
-
             gateway.fallback_mode = True
             fallback_form, fallback_content_type = multipart_file(image_bytes)
             status, _, body = request_chunked(base, "/upload", fallback_form, fallback_content_type)
@@ -436,7 +423,23 @@ def main():
             cached_total = sum(entry.stat().st_size for entry in cache_dir.iterdir() if entry.is_file())
             assert cached_total <= 1048576, "L1 cache must stay within its configured byte limit"
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_lru_eviction": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            original_cache = list(cache_dir.glob(f"{image_id}.*"))
+            for entry in original_cache:
+                entry.unlink()
+            gateway.slow_fetch = True
+            gateway.fail_fetch = True
+            before_failed_flight = gateway.fetch_attempts
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                failed_results = list(executor.map(lambda _: request(base, f"/file/{image_id}"), range(8)))
+            assert all(result[0] == 502 for result in failed_results)
+            assert gateway.fetch_attempts - before_failed_flight == 1, "concurrent requests should share one failed upstream fetch"
+            gateway.fail_fetch = False
+            gateway.slow_fetch = False
+            status, _, body = request(base, f"/file/{image_id}")
+            assert status == 200 and body == image_bytes, "a later request should retry after the shared upstream failure"
+            assert gateway.fetch_attempts - before_failed_flight == 2
+
+            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_lru_eviction": True, "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
             if process.poll() is None:
                 process.terminate()
