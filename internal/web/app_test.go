@@ -171,3 +171,60 @@ func TestUploadPreviewAndOriginCacheFill(t *testing.T) {
 		t.Fatalf("origin response was not saved into L1: %v", err)
 	}
 }
+
+func TestAPIBootstrapReportsUploadAvailability(t *testing.T) {
+	tmp := t.TempDir()
+	databasePath := filepath.Join(tmp, "test.sqlite")
+	store, err := db.Open(databasePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	if err := store.Migrate(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	app := NewApp(config.Config{
+		DatabaseDSN:    databasePath,
+		UploadMaxBytes: 50 * 1024 * 1024,
+		AllowedMIMEs:   "image/png,image/jpeg,image/gif,image/webp",
+		MediaBaseURL:   "https://api.js.gripe/media",
+	}, store)
+
+	request := httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil)
+	response := httptest.NewRecorder()
+	app.Routes().ServeHTTP(response, request)
+	var unavailable struct {
+		Upload struct {
+			Available bool `json:"available"`
+		} `json:"upload"`
+	}
+	if response.Code != http.StatusOK {
+		t.Fatalf("unconfigured bootstrap status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &unavailable); err != nil {
+		t.Fatal(err)
+	}
+	if unavailable.Upload.Available {
+		t.Fatal("upload should be unavailable without Telegram credentials")
+	}
+
+	app.Config.TelegramBotToken = "configured-bot-token"
+	app.Config.TelegramChatID = "configured-chat-id"
+	request = httptest.NewRequest(http.MethodGet, "/api/bootstrap", nil)
+	response = httptest.NewRecorder()
+	app.Routes().ServeHTTP(response, request)
+	var available struct {
+		Upload struct {
+			Available bool `json:"available"`
+		} `json:"upload"`
+	}
+	if response.Code != http.StatusOK {
+		t.Fatalf("configured bootstrap status = %d, body = %s", response.Code, response.Body.String())
+	}
+	if err := json.Unmarshal(response.Body.Bytes(), &available); err != nil {
+		t.Fatal(err)
+	}
+	if !available.Upload.Available {
+		t.Fatal("upload should be available after Telegram credentials are configured")
+	}
+}

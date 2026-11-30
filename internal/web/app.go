@@ -126,6 +126,7 @@ func (a *App) handleAPIBootstrap(w http.ResponseWriter, r *http.Request) {
 	respondJSON(w, http.StatusOK, map[string]any{
 		"ok": true,
 		"upload": map[string]any{
+			"available":  strings.TrimSpace(a.Config.TelegramBotToken) != "" && strings.TrimSpace(a.Config.TelegramChatID) != "",
 			"max_bytes":  a.Config.UploadMaxBytes,
 			"max_files":  maxUploadFiles,
 			"mime_types": splitCSV(a.Config.AllowedMIMEs),

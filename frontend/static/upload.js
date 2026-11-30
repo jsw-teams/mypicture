@@ -18,6 +18,7 @@ if (app) {
   let objectUrls = [];
   let maxBytes = 50 * 1024 * 1024;
   let maxFiles = 10;
+  let uploadAvailable = false;
   let request = null;
 
   input.accept = "image/png,image/jpeg,image/gif,image/webp";
@@ -62,7 +63,7 @@ if (app) {
       row.append(image, copy, makeButton("移除", () => { files.splice(index, 1); renderFiles(); setMessage("", ""); }));
       selection.append(row);
     });
-    uploadButton.disabled = files.length === 0 || Boolean(request);
+    uploadButton.disabled = files.length === 0 || Boolean(request) || !uploadAvailable;
   };
   const appendFiles = (incoming) => {
     if (request) { setMessage("当前传输完成后才能添加其他图片。", ""); return; }
@@ -171,6 +172,7 @@ if (app) {
   });
   const sendUpload = async () => {
     if (!files.length || request) return;
+    if (!uploadAvailable) { setMessage("上传通道尚未配置，仍可先选择并预览本地图片。", "error"); return; }
     if (!apiBase) { setMessage("上传服务地址尚未配置。", "error"); return; }
     const pendingFiles = [...files];
     const totalBytes = pendingFiles.reduce((sum, file) => sum + file.size, 0);
@@ -218,7 +220,10 @@ if (app) {
     .then((data) => {
       if (Number.isFinite(Number(data.upload?.max_bytes))) maxBytes = Number(data.upload.max_bytes);
       if (Number.isFinite(Number(data.upload?.max_files))) maxFiles = Number(data.upload.max_files);
+      uploadAvailable = data.upload?.available === true;
       limit.textContent = "单张最大 " + sizeLabel(maxBytes) + "，每次操作最多选择 " + maxFiles + " 张。";
+      if (!uploadAvailable) setMessage("上传通道尚未配置，仍可先选择并预览本地图片。", "error");
+      renderFiles();
     })
     .catch(() => setMessage("暂时无法连接上传服务；仍可先选择并预览本地图片。", "error"));
   renderFiles();

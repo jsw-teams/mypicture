@@ -58,3 +58,7 @@ The public upload API is anonymous and uses no cookies. The Worker streams uploa
 ## Deployment
 
 Run the Go API on the US server only. The static frontend is deployed separately through EdgePress's configured static deployment process. api.js.gripe handles international media delivery and the Worker L2 cache. Do not configure an upload hostname until its name and DNS are provided.
+
+Install the API as the dedicated `mypicture` system user with `deploy/systemd/mypicture.service`. Keep `/etc/mypicture/config.json` readable only by root and the service group, bind the API to `127.0.0.1:8080`, and store SQLite, temporary files, and the 5 GiB L1 cache under `/var/lib/mypicture`. Set `telegram_bot_token` and `telegram_chat_id` in that private config before enabling uploads. Until both values are set, `/api/bootstrap` reports `upload.available: false`; the browser keeps local image selection and previews available while disabling upload.
+
+The scheduled GitHub verification workflow checks Go tests, audits the resolved EdgePress dependency, and rebuilds the static frontend. It does not publish a hostname or deploy server credentials.

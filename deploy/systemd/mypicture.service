@@ -1,5 +1,5 @@
 [Unit]
-Description=Mypicture image hosting service
+Description=MyPicture upload and preview API
 After=network-online.target
 Wants=network-online.target
 
@@ -8,15 +8,22 @@ Type=simple
 User=mypicture
 Group=mypicture
 WorkingDirectory=/opt/mypicture
-ExecStart=/opt/mypicture/bin/mypicture -config /etc/mypicture/config.json
-Restart=always
+ExecStart=/opt/mypicture/mypicture -config /etc/mypicture/config.json
+Restart=on-failure
 RestartSec=3
+UMask=0027
+StateDirectory=mypicture
+StateDirectoryMode=0750
 NoNewPrivileges=true
 PrivateTmp=true
-ProtectSystem=full
+ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/mypicture /etc/mypicture
-LimitNOFILE=65535
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+ReadWritePaths=/var/lib/mypicture
 
 [Install]
 WantedBy=multi-user.target
