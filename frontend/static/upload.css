@@ -1,0 +1,31 @@
+#mp-upload-app { display: grid; gap: 1.15rem; max-width: 760px; margin: 1.5rem auto 3rem; padding: clamp(1rem, 3vw, 1.6rem); border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-lg); background: var(--ep-color-surface); box-shadow: 0 14px 40px rgb(45 37 28 / 7%); }
+#mp-file-input { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+#mp-dropzone { display: grid; min-height: 190px; place-content: center; gap: .5rem; padding: 1.5rem; border: 1.5px dashed #9f8b76; border-radius: var(--ep-radius-md); background: #faf7f1; text-align: center; cursor: pointer; transition: border-color .16s ease, background-color .16s ease, transform .16s ease; }
+#mp-dropzone h2 { margin: 0; font-size: clamp(1.15rem, 2.5vw, 1.55rem); }
+#mp-dropzone p { margin: 0; color: var(--ep-color-muted); }
+#mp-dropzone:hover, #mp-dropzone.is-dragging { border-color: var(--ep-color-brand); background: #f2ece2; }
+#mp-dropzone:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
+#mp-file-input:focus-visible + #mp-dropzone { outline: 3px solid var(--ep-color-focus); outline-offset: 3px; }
+#mp-actions { display: flex; flex-wrap: wrap; gap: .65rem; }
+#mp-actions button { min-height: 42px; padding: .62rem .95rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-sm); color: var(--ep-color-text); background: var(--ep-color-surface); font: inherit; font-weight: 650; cursor: pointer; }
+#mp-actions button[data-mp-action="upload"] { border-color: var(--ep-color-brand); color: white; background: var(--ep-color-brand); }
+#mp-actions button:hover:not(:disabled) { border-color: var(--ep-color-brand); }
+#mp-actions button:focus-visible, .mp-item button:focus-visible, .mp-result button:focus-visible, .mp-result a:focus-visible { outline: 3px solid var(--ep-color-focus); outline-offset: 2px; }
+#mp-actions button:disabled { cursor: not-allowed; opacity: .52; }
+#mp-limit { margin: 0; color: var(--ep-color-muted); font-size: .88rem; }
+#mp-message { min-height: 1.4em; color: var(--ep-color-muted); }
+#mp-message[data-kind="error"] { color: #9d2926; }
+#mp-message[data-kind="success"] { color: #276443; }
+#mp-progress { height: 8px; overflow: hidden; border-radius: 999px; background: #e9e3d9; }
+#mp-progress-fill { width: 0; height: 100%; border-radius: inherit; background: var(--ep-color-brand); transition: width .12s linear; }
+#mp-selection, #mp-result-list { display: grid; gap: .75rem; }
+.mp-item, .mp-result { display: grid; grid-template-columns: 76px minmax(0, 1fr) auto; align-items: center; gap: .8rem; padding: .65rem; border: 1px solid var(--ep-color-border); border-radius: var(--ep-radius-sm); background: var(--ep-color-surface); }
+.mp-thumb { display: block; width: 76px; height: 64px; border-radius: 4px; object-fit: cover; background: var(--ep-color-surface-muted); }
+.mp-item-copy, .mp-result-copy { display: grid; min-width: 0; gap: .25rem; }
+.mp-item-name, .mp-result-name { overflow-wrap: anywhere; font-weight: 650; }
+.mp-meta { color: var(--ep-color-muted); font-size: .82rem; overflow-wrap: anywhere; }
+.mp-item button, .mp-result button, .mp-result a { padding: .48rem .64rem; border: 1px solid var(--ep-color-border); border-radius: 4px; color: var(--ep-color-brand); background: transparent; font: inherit; text-decoration: none; cursor: pointer; }
+#mp-results { display: grid; gap: .8rem; padding-block-start: .8rem; border-block-start: 1px solid var(--ep-color-border); }
+#mp-results h2 { margin: 0; font-size: 1.1rem; }
+@media (max-width: 540px) { #mp-upload-app { margin-inline: -.8rem; padding: 1rem; border-radius: var(--ep-radius-md); } #mp-dropzone { min-height: 155px; } .mp-item, .mp-result { grid-template-columns: 58px minmax(0,1fr); } .mp-thumb { width: 58px; height: 58px; } .mp-item button, .mp-result button { grid-column: 2; justify-self: start; } .mp-result > a { grid-column: 1; grid-row: 1; } .mp-result > .mp-result-copy { grid-column: 2; grid-row: 1; } .mp-result > button { grid-column: 2; grid-row: 2; } }
+@media (prefers-reduced-motion: reduce) { #mp-dropzone, #mp-progress-fill { transition: none; } }

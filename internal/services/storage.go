@@ -12,7 +12,9 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"mypicture/internal/models"
@@ -20,12 +22,25 @@ import (
 
 type CacheService struct {
 	Dir      string
-	TTL      time.Duration
+	MaxBytes int64
 	Telegram *TelegramClient
+	mu       sync.Mutex
+	flights  map[string]*cacheFlight
 }
 
-func NewCacheService(dir string, ttl time.Duration, tg *TelegramClient) *CacheService {
-	return &CacheService{Dir: dir, TTL: ttl, Telegram: tg}
+type cacheFlight struct {
+	done chan struct{}
+	path string
+	err  error
+}
+
+const MaxCacheBytes int64 = 5 * 1024 * 1024 * 1024
+
+func NewCacheService(dir string, maxBytes int64, tg *TelegramClient) *CacheService {
+	if maxBytes <= 0 || maxBytes > MaxCacheBytes {
+		maxBytes = MaxCacheBytes
+	}
+	return &CacheService{Dir: dir, MaxBytes: maxBytes, Telegram: tg, flights: make(map[string]*cacheFlight)}
 }
 
 func HashFile(path string) (string, int64, error) {
@@ -64,7 +79,11 @@ func (c *CacheService) cachePath(img models.Image) string {
 }
 
 func (c *CacheService) Remove(img models.Image) error {
-	_ = os.Remove(c.cachePath(img))
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if err := os.Remove(c.cachePath(img)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
 	return nil
 }
 
@@ -81,82 +100,198 @@ func (c *CacheService) SeedFromLocal(img models.Image, localPath string) error {
 	}
 	defer src.Close()
 	cachePath := c.cachePath(img)
-	tmp := cachePath + ".seed"
-	out, err := os.Create(tmp)
+	out, err := os.CreateTemp(c.Dir, ".seed-*.part")
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, src); err != nil {
+	tmp := out.Name()
+	defer os.Remove(tmp)
+	n, err := io.Copy(out, io.LimitReader(src, c.maxBytes()+1))
+	if err != nil {
 		out.Close()
-		_ = os.Remove(tmp)
 		return err
 	}
 	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
 		return err
 	}
-	if err := os.Rename(tmp, cachePath); err != nil {
-		_ = os.Remove(tmp)
-		return err
+	if n > c.maxBytes() {
+		return fmt.Errorf("image exceeds the %d-byte L1 cache limit", c.maxBytes())
 	}
-	return nil
+	return c.installFile(tmp, cachePath, n)
 }
 
 func (c *CacheService) Ensure(ctx context.Context, tg models.TelegramSettings, img models.Image) (string, error) {
 	cachePath := c.cachePath(img)
-	var staleExists bool
-	if st, err := os.Stat(cachePath); err == nil {
-		if time.Since(st.ModTime()) < c.TTL {
-			return cachePath, nil
-		}
-		staleExists = true
-	}
 	if err := os.MkdirAll(c.Dir, 0o755); err != nil {
-		if staleExists {
-			return cachePath, nil
-		}
 		return "", err
+	}
+	c.mu.Lock()
+	if st, err := os.Stat(cachePath); err == nil && st.Mode().IsRegular() {
+		now := time.Now()
+		_ = os.Chtimes(cachePath, now, now)
+		c.mu.Unlock()
+		return cachePath, nil
+	}
+	if flight := c.flights[cachePath]; flight != nil {
+		c.mu.Unlock()
+		select {
+		case <-flight.done:
+			return flight.path, flight.err
+		case <-ctx.Done():
+			return "", ctx.Err()
+		}
+	}
+	flight := &cacheFlight{done: make(chan struct{})}
+	c.flights[cachePath] = flight
+	c.mu.Unlock()
+
+	path, err := c.fetchAndCache(ctx, tg, img, cachePath)
+	c.mu.Lock()
+	if err != nil {
+		if _, statErr := os.Stat(cachePath); statErr == nil {
+			path, err = cachePath, nil
+		}
+	}
+	flight.path, flight.err = path, err
+	delete(c.flights, cachePath)
+	close(flight.done)
+	c.mu.Unlock()
+	return path, err
+}
+
+func (c *CacheService) fetchAndCache(ctx context.Context, tg models.TelegramSettings, img models.Image, cachePath string) (string, error) {
+	if c.Telegram == nil {
+		return "", fmt.Errorf("Telegram client is not configured")
 	}
 	rc, _, err := c.Telegram.FetchDocument(ctx, tg, img.TelegramFileID, img.OriginalFilename)
 	if err != nil {
-		if staleExists {
-			return cachePath, nil
-		}
 		return "", err
 	}
 	defer rc.Close()
-
-	tmp := cachePath + ".part"
-	out, err := os.Create(tmp)
+	out, err := os.CreateTemp(c.Dir, ".download-*.part")
 	if err != nil {
-		if staleExists {
-			return cachePath, nil
-		}
 		return "", err
 	}
-	if _, err := io.Copy(out, rc); err != nil {
+	tmp := out.Name()
+	defer os.Remove(tmp)
+	n, err := io.Copy(out, io.LimitReader(rc, c.maxBytes()+1))
+	if err != nil {
 		out.Close()
-		_ = os.Remove(tmp)
-		if staleExists {
-			return cachePath, nil
-		}
 		return "", err
 	}
 	if err := out.Close(); err != nil {
-		_ = os.Remove(tmp)
-		if staleExists {
-			return cachePath, nil
-		}
 		return "", err
 	}
-	if err := os.Rename(tmp, cachePath); err != nil {
-		_ = os.Remove(tmp)
-		if staleExists {
-			return cachePath, nil
-		}
+	if n > c.maxBytes() {
+		return "", fmt.Errorf("image exceeds the %d-byte L1 cache limit", c.maxBytes())
+	}
+	if err := c.installFile(tmp, cachePath, n); err != nil {
 		return "", err
 	}
 	return cachePath, nil
+}
+
+func (c *CacheService) maxBytes() int64 {
+	if c.MaxBytes <= 0 || c.MaxBytes > MaxCacheBytes {
+		return MaxCacheBytes
+	}
+	return c.MaxBytes
+}
+
+type cacheEntry struct {
+	path    string
+	size    int64
+	lastUse time.Time
+}
+
+func (c *CacheService) installFile(tempPath, targetPath string, incomingSize int64) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if incomingSize < 0 || incomingSize > c.maxBytes() {
+		return fmt.Errorf("image exceeds the %d-byte L1 cache limit", c.maxBytes())
+	}
+	if err := c.makeRoomLocked(targetPath, incomingSize); err != nil {
+		return err
+	}
+	backup := ""
+	if _, err := os.Stat(targetPath); err == nil {
+		backup = filepath.Join(c.Dir, ".replace-"+filepath.Base(targetPath)+"-"+fmt.Sprint(time.Now().UnixNano()))
+		if err := os.Rename(targetPath, backup); err != nil {
+			return err
+		}
+	}
+	if err := os.Rename(tempPath, targetPath); err != nil {
+		if backup != "" {
+			_ = os.Rename(backup, targetPath)
+		}
+		return err
+	}
+	if backup != "" {
+		_ = os.Remove(backup)
+	}
+	return nil
+}
+
+func (c *CacheService) makeRoomLocked(targetPath string, incomingSize int64) error {
+	entries, total, err := c.readCacheEntriesLocked()
+	if err != nil {
+		return err
+	}
+	var replacedSize int64
+	candidates := make([]cacheEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.path == targetPath {
+			replacedSize = entry.size
+			continue
+		}
+		if c.flights[entry.path] != nil {
+			continue
+		}
+		candidates = append(candidates, entry)
+	}
+	projected := total - replacedSize + incomingSize
+	if projected <= c.maxBytes() {
+		return nil
+	}
+	sort.Slice(candidates, func(i, j int) bool { return candidates[i].lastUse.Before(candidates[j].lastUse) })
+	for _, entry := range candidates {
+		if projected <= c.maxBytes() {
+			break
+		}
+		if err := os.Remove(entry.path); err != nil && !os.IsNotExist(err) {
+			continue
+		}
+		projected -= entry.size
+	}
+	if projected > c.maxBytes() {
+		return fmt.Errorf("unable to fit image within the %d-byte L1 cache limit", c.maxBytes())
+	}
+	return nil
+}
+
+func (c *CacheService) readCacheEntriesLocked() ([]cacheEntry, int64, error) {
+	entries, err := os.ReadDir(c.Dir)
+	if os.IsNotExist(err) {
+		return nil, 0, nil
+	}
+	if err != nil {
+		return nil, 0, err
+	}
+	var files []cacheEntry
+	var total int64
+	for _, entry := range entries {
+		if entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+			continue
+		}
+		info, err := entry.Info()
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		path := filepath.Join(c.Dir, entry.Name())
+		files = append(files, cacheEntry{path: path, size: info.Size(), lastUse: info.ModTime()})
+		total += info.Size()
+	}
+	return files, total, nil
 }
 
 func WriteTempUpload(src io.Reader, dir, suffix string) (string, error) {

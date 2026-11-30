@@ -167,7 +167,7 @@ func (c *TelegramClient) doJSON(ctx context.Context, method, endpoint string, bo
 	if err != nil {
 		return err
 	}
-	req.Header.Set("User-Agent", "mypicture-backend/7.0 (+https://pic.js.gripe)")
+	req.Header.Set("User-Agent", "mypicture-backend")
 	req.Header.Set("Accept", "application/json, text/plain, */*")
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
@@ -388,7 +388,7 @@ func (c *TelegramClient) FetchDocument(ctx context.Context, tg models.TelegramSe
 	q.Set("file_id", fileID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+"/fetch?"+q.Encode(), nil)
 	if err == nil {
-		req.Header.Set("User-Agent", "mypicture-backend/15.0 (+https://pic.js.gripe)")
+		req.Header.Set("User-Agent", "mypicture-backend")
 		resp, err := c.HTTPClient.Do(req)
 		if err == nil {
 			if resp.StatusCode < 400 {

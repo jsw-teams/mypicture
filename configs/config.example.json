@@ -1,15 +1,14 @@
 {
   "bind_addr": "127.0.0.1:8080",
   "database_dsn": "/var/lib/mypicture/mypicture.db?_busy_timeout=5000&_journal_mode=WAL",
-  "bootstrap_token": "replace-with-a-long-random-string",
   "temp_dir": "/var/lib/mypicture/tmp",
   "cache_dir": "/var/lib/mypicture/cache",
-  "session_ttl_hours": 168,
-  "download_cache_ttl_minutes": 30,
+  "cache_max_bytes": 5368709120,
   "tgbots_base_url": "https://gateway.js.gripe/api/v1/tgbots",
-  "frontend_dist_dir": "frontend/dist",
-  "account": {
-    "enabled": true,
-    "base_url": "http://127.0.0.1:9100/api/v1/myaccount"
-  }
+  "media_base_url": "https://api.js.gripe/media",
+  "telegram_bot_token": "",
+  "telegram_chat_id": "",
+  "upload_max_bytes": 52428800,
+  "upload_rate_limit_per_min": 20,
+  "allowed_mimes": "image/png,image/jpeg,image/gif,image/webp"
 }

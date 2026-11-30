@@ -43,7 +43,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 		`CREATE TABLE IF NOT EXISTS site_settings (
 			id INTEGER PRIMARY KEY CHECK (id = 1),
 			initialized INTEGER NOT NULL DEFAULT 0,
-			site_name TEXT NOT NULL DEFAULT 'pic.js.gripe',
+			site_name TEXT NOT NULL DEFAULT 'MyPicture',
 			site_description TEXT NOT NULL DEFAULT '',
 			footer_html TEXT NOT NULL DEFAULT '',
 			seo_title TEXT NOT NULL DEFAULT '',
@@ -88,7 +88,7 @@ func (s *Store) Migrate(ctx context.Context) error {
 			purge_enabled INTEGER NOT NULL DEFAULT 0,
 			zone_id TEXT NOT NULL DEFAULT '',
 			api_token TEXT NOT NULL DEFAULT '',
-			host TEXT NOT NULL DEFAULT 'pic.js.gripe',
+			host TEXT NOT NULL DEFAULT 'MyPicture',
 			last_test_status TEXT NOT NULL DEFAULT '',
 			last_test_detail TEXT NOT NULL DEFAULT '',
 			last_test_at TEXT,
@@ -297,7 +297,7 @@ func (s *Store) GetCloudflareSettings(ctx context.Context) (models.CloudflareSet
 		m.CacheTTLSeconds = 300
 	}
 	if strings.TrimSpace(m.Host) == "" {
-		m.Host = "pic.js.gripe"
+		m.Host = ""
 	}
 	return m, nil
 }

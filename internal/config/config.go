@@ -8,31 +8,18 @@ import (
 )
 
 type Config struct {
-	BindAddr                string        `json:"bind_addr"`
-	PublicBaseURL           string        `json:"public_base_url"`
-	DatabaseDSN             string        `json:"database_dsn"`
-	BootstrapToken          string        `json:"bootstrap_token"`
-	TempDir                 string        `json:"temp_dir"`
-	CacheDir                string        `json:"cache_dir"`
-	SessionTTLHours         int           `json:"session_ttl_hours"`
-	DownloadCacheTTLMinutes int           `json:"download_cache_ttl_minutes"`
-	TGBotsBaseURL           string        `json:"tgbots_base_url"`
-	FrontendDistDir         string        `json:"frontend_dist_dir"`
-	Account                 AccountConfig `json:"account"`
-
-	AccountAuthEnabled     bool   `json:"account_auth_enabled"`
-	AccountBaseURL         string `json:"account_base_url"`
-	AccountLoginURL        string `json:"account_login_url"`
-	AccountClientID        string `json:"account_client_id"`
-	AccountClientSecret    string `json:"account_client_secret"`
-	AccountRedirectURI     string `json:"account_redirect_uri"`
-	AccountScopes          string `json:"account_scopes"`
-	AccountSessionTTLHours int    `json:"account_session_ttl_hours"`
-}
-
-type AccountConfig struct {
-	Enabled bool   `json:"enabled"`
-	BaseURL string `json:"base_url"`
+	BindAddr              string `json:"bind_addr"`
+	DatabaseDSN           string `json:"database_dsn"`
+	TempDir               string `json:"temp_dir"`
+	CacheDir              string `json:"cache_dir"`
+	CacheMaxBytes         int64  `json:"cache_max_bytes"`
+	TGBotsBaseURL         string `json:"tgbots_base_url"`
+	MediaBaseURL          string `json:"media_base_url"`
+	TelegramBotToken      string `json:"telegram_bot_token"`
+	TelegramChatID        string `json:"telegram_chat_id"`
+	UploadMaxBytes        int64  `json:"upload_max_bytes"`
+	UploadRateLimitPerMin int    `json:"upload_rate_limit_per_min"`
+	AllowedMIMEs          string `json:"allowed_mimes"`
 }
 
 func Load(path string) (Config, error) {
@@ -50,45 +37,44 @@ func Load(path string) (Config, error) {
 	if cfg.DatabaseDSN == "" {
 		return cfg, errors.New("database_dsn is required")
 	}
-	if cfg.BootstrapToken == "" {
-		return cfg, errors.New("bootstrap_token is required")
-	}
 	if cfg.TempDir == "" {
 		cfg.TempDir = filepath.Join("data", "tmp")
 	}
 	if cfg.CacheDir == "" {
 		cfg.CacheDir = filepath.Join("data", "cache")
 	}
-	if cfg.SessionTTLHours <= 0 {
-		cfg.SessionTTLHours = 24 * 7
+	if cfg.CacheMaxBytes <= 0 {
+		cfg.CacheMaxBytes = 5 * 1024 * 1024 * 1024
 	}
-	if cfg.DownloadCacheTTLMinutes <= 0 {
-		cfg.DownloadCacheTTLMinutes = 30
+	if cfg.CacheMaxBytes > 5*1024*1024*1024 {
+		cfg.CacheMaxBytes = 5 * 1024 * 1024 * 1024
 	}
 	if cfg.TGBotsBaseURL == "" {
 		cfg.TGBotsBaseURL = "https://gateway.js.gripe/api/v1/tgbots"
 	}
-	if cfg.Account.BaseURL == "" {
-		cfg.Account.BaseURL = "https://gateway.js.gripe/api/v1/myaccount"
+	if cfg.MediaBaseURL == "" {
+		cfg.MediaBaseURL = "https://api.js.gripe/media"
 	}
-
-	if cfg.PublicBaseURL == "" {
-		cfg.PublicBaseURL = "https://files.js.gripe"
+	if cfg.UploadMaxBytes <= 0 {
+		cfg.UploadMaxBytes = 50 * 1024 * 1024
 	}
-	if cfg.AccountBaseURL == "" {
-		cfg.AccountBaseURL = "https://gateway.js.gripe/api/v1/myaccount"
+	if cfg.UploadRateLimitPerMin <= 0 {
+		cfg.UploadRateLimitPerMin = 20
 	}
-	if cfg.AccountLoginURL == "" {
-		cfg.AccountLoginURL = "https://account.js.gripe/login"
+	if cfg.AllowedMIMEs == "" {
+		cfg.AllowedMIMEs = "image/png,image/jpeg,image/gif,image/webp"
 	}
-	if cfg.AccountRedirectURI == "" {
-		cfg.AccountRedirectURI = "https://files.js.gripe/auth/account/callback"
+	if value := os.Getenv("MYPIC_TGBOTS_BASE_URL"); value != "" {
+		cfg.TGBotsBaseURL = value
 	}
-	if cfg.AccountScopes == "" {
-		cfg.AccountScopes = "accounts:read identities:resolve"
+	if value := os.Getenv("MYPIC_MEDIA_BASE_URL"); value != "" {
+		cfg.MediaBaseURL = value
 	}
-	if cfg.AccountSessionTTLHours <= 0 {
-		cfg.AccountSessionTTLHours = 24 * 7
+	if value := os.Getenv("MYPIC_TELEGRAM_BOT_TOKEN"); value != "" {
+		cfg.TelegramBotToken = value
+	}
+	if value := os.Getenv("MYPIC_TELEGRAM_CHAT_ID"); value != "" {
+		cfg.TelegramChatID = value
 	}
 	return cfg, nil
 }

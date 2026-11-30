@@ -39,22 +39,14 @@ func main() {
 	if err := store.Migrate(ctx); err != nil {
 		log.Fatalf("migrate db: %v", err)
 	}
-	if err := store.MigrateAccountFiles(ctx); err != nil {
-		log.Fatalf("migrate account files: %v", err)
-	}
-
-	renderer, err := web.NewRenderer()
-	if err != nil {
-		log.Fatalf("init templates: %v", err)
-	}
-	app := web.NewApp(cfg, store, renderer)
+	app := web.NewApp(cfg, store)
 
 	srv := &http.Server{
 		Addr:              cfg.BindAddr,
 		Handler:           app.Routes(),
 		ReadHeaderTimeout: 10 * time.Second,
-		ReadTimeout:       60 * time.Second,
-		WriteTimeout:      180 * time.Second,
+		ReadTimeout:       30 * time.Minute,
+		WriteTimeout:      30 * time.Minute,
 		IdleTimeout:       120 * time.Second,
 	}
 	log.Printf("mypicture listening on %s", cfg.BindAddr)
