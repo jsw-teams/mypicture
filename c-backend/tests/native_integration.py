@@ -371,26 +371,6 @@ def main():
             status, _, body = request(base, f"/api/uploads/{uploaded['batch_id']}")
             assert status == 200 and json.loads(body)["images"][0]["id"] == image_id
 
-            def concurrent_upload(_):
-                upload_form, upload_type = multipart_file(image_bytes)
-                return request(base, "/upload", "POST", upload_form, {"Content-Type": upload_type})
-
-            concurrent_write_started = time.perf_counter()
-            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
-                concurrent_write_results = list(executor.map(concurrent_upload, range(24)))
-            concurrent_write_elapsed = time.perf_counter() - concurrent_write_started
-            concurrent_write_batches = []
-            concurrent_write_images = []
-            for status, _, response_body in concurrent_write_results:
-                assert status == 200, response_body.decode(errors="replace")
-                response = json.loads(response_body)
-                assert response["ok"] and response["count"] == 1 and len(response["images"]) == 1
-                concurrent_write_batches.append(response["batch_id"])
-                concurrent_write_images.append(response["images"][0]["id"])
-            assert len(set(concurrent_write_batches)) == 24
-            assert len(set(concurrent_write_images)) == 24
-            concurrent_uploads_per_second = len(concurrent_write_results) / concurrent_write_elapsed
-
             status, headers, body = request(base, f"/file/{image_id}")
             assert status == 200 and body == image_bytes and headers.get("ETag")
             assert headers.get("Cache-Tag") == f"img:{image_id}"
@@ -515,6 +495,26 @@ def main():
             final_health = json.loads(request(base, "/healthz")[2])
             assert final_health["cache"]["l1_hits"] >= 33
             assert final_health["cache"]["l1_hit_rate"] == 1.0
+
+            def concurrent_upload(_):
+                upload_form, upload_type = multipart_file(image_bytes)
+                return request(base, "/upload", "POST", upload_form, {"Content-Type": upload_type})
+
+            concurrent_write_started = time.perf_counter()
+            with concurrent.futures.ThreadPoolExecutor(max_workers=4) as executor:
+                concurrent_write_results = list(executor.map(concurrent_upload, range(24)))
+            concurrent_write_elapsed = time.perf_counter() - concurrent_write_started
+            concurrent_write_batches = []
+            concurrent_write_images = []
+            for status, _, response_body in concurrent_write_results:
+                assert status == 200, response_body.decode(errors="replace")
+                response = json.loads(response_body)
+                assert response["ok"] and response["count"] == 1 and len(response["images"]) == 1
+                concurrent_write_batches.append(response["batch_id"])
+                concurrent_write_images.append(response["images"][0]["id"])
+            assert len(set(concurrent_write_batches)) == 24
+            assert len(set(concurrent_write_images)) == 24
+            concurrent_uploads_per_second = len(concurrent_write_results) / concurrent_write_elapsed
 
             print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_concurrency": len(metadata_results), "metadata_read_requests_per_second": round(metadata_requests_per_second, 1), "metadata_read_elapsed_ms": round(metadata_elapsed * 1000, 1), "concurrent_uploads": len(concurrent_write_results), "upload_concurrency": 4, "concurrent_uploads_per_second": round(concurrent_uploads_per_second, 1), "process_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_startup_index": True, "l1_cache_lru_eviction": True, "l1_cache_hot_reads": len(hot_reads), "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1), "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"], "l1_cache_bytes": final_health["cache"]["l1_bytes"], "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
