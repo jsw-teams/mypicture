@@ -326,6 +326,10 @@ def main():
             assert status == 200 and json.loads(body)["images"][0]["id"] == "aaaaaaaaaaaaaaaa"
             status, _, body = request(base, "/api/file/aaaaaaaaaaaaaaaa/info")
             assert status == 200 and json.loads(body)["name"] == "legacy.png"
+            status, _, _ = request(base, "/api/file/bbbbbbbbbbbbbbbb/info")
+            assert status == 404, "a missing image should not poison a cached SQLite reader statement"
+            status, _, body = request(base, "/api/file/aaaaaaaaaaaaaaaa/info")
+            assert status == 200 and json.loads(body)["id"] == "aaaaaaaaaaaaaaaa"
             try:
                 status, _, body = request(base, "/file/aaaaaaaaaaaaaaaa")
             except Exception as error:
