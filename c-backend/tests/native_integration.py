@@ -544,8 +544,34 @@ def main():
                 hot_reads = list(executor.map(lambda _: request(base, f"/file/{first_id}"), range(32)))
             hot_reads_elapsed = time.perf_counter() - hot_reads_started
             assert all(result[0] == 200 and result[2] == first_data for result in hot_reads)
+            l1_health_before = json.loads(request(base, "/healthz")[2])["cache"]
+            high_concurrency_l1_rates = []
+            high_concurrency_l1_elapsed_ms = []
+            with concurrent.futures.ThreadPoolExecutor(max_workers=64) as executor:
+                for _ in range(5):
+                    high_concurrency_l1_started = time.perf_counter()
+                    high_concurrency_l1_results = list(
+                        executor.map(
+                            lambda _: request(base, f"/file/{first_id}", headers={"Range": "bytes=0-0"}),
+                            range(1000),
+                        )
+                    )
+                    high_concurrency_l1_elapsed = time.perf_counter() - high_concurrency_l1_started
+                    assert all(
+                        result[0] == 206
+                        and result[2] == first_data[:1]
+                        and result[1].get("Content-Range", "").startswith("bytes 0-0/")
+                        for result in high_concurrency_l1_results
+                    )
+                    high_concurrency_l1_rates.append(len(high_concurrency_l1_results) / high_concurrency_l1_elapsed)
+                    high_concurrency_l1_elapsed_ms.append(high_concurrency_l1_elapsed * 1000)
+            high_concurrency_l1_rps_median = statistics.median(high_concurrency_l1_rates)
             final_health = json.loads(request(base, "/healthz")[2])
-            assert final_health["cache"]["l1_hits"] >= 33
+            high_concurrency_l1_hit_delta = final_health["cache"]["l1_hits"] - l1_health_before["l1_hits"]
+            high_concurrency_l1_miss_delta = final_health["cache"]["l1_misses"] - l1_health_before["l1_misses"]
+            assert high_concurrency_l1_hit_delta == 5000
+            assert high_concurrency_l1_miss_delta == 0
+            assert final_health["cache"]["l1_hits"] >= 5033
             assert final_health["cache"]["l1_hit_rate"] == 1.0
 
             def concurrent_upload(_):
@@ -578,7 +604,64 @@ def main():
                 rss_sampler.join(timeout=2)
             process_rss = peak_rss["rss_kib"]
 
-            print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "metadata_read_rounds": len(metadata_round_rates), "metadata_read_requests_per_round": 120, "metadata_read_concurrency": 24, "metadata_read_requests_per_second_median": round(metadata_requests_per_second, 1), "metadata_read_requests_per_second_min": round(min(metadata_round_rates), 1), "metadata_read_requests_per_second_max": round(max(metadata_round_rates), 1), "metadata_read_elapsed_ms_median": round(statistics.median(metadata_round_elapsed_ms), 1), "high_concurrency_metadata_rounds": len(high_concurrency_metadata_rates), "high_concurrency_metadata_requests_per_round": 2000, "high_concurrency_metadata_total_requests": len(high_concurrency_metadata_rates) * 2000, "high_concurrency_metadata_concurrency": 64, "high_concurrency_metadata_requests_per_second_median": round(high_concurrency_metadata_rps_median, 1), "high_concurrency_metadata_requests_per_second_min": round(min(high_concurrency_metadata_rates), 1), "high_concurrency_metadata_requests_per_second_max": round(max(high_concurrency_metadata_rates), 1), "high_concurrency_metadata_elapsed_ms_median": round(statistics.median(high_concurrency_metadata_elapsed_ms), 1), "concurrent_upload_rounds": len(upload_round_rates), "concurrent_uploads_per_round": 24, "concurrent_uploads": len(concurrent_write_results), "upload_concurrency": 4, "concurrent_uploads_per_second_median": round(concurrent_uploads_per_second_median, 1), "concurrent_uploads_per_second_min": round(min(upload_round_rates), 1), "concurrent_uploads_per_second_max": round(max(upload_round_rates), 1), "process_peak_rss_kib": process_rss, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "l1_cache_startup_index": True, "l1_cache_lru_eviction": True, "l1_cache_hot_reads": len(hot_reads), "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1), "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"], "l1_cache_bytes": final_health["cache"]["l1_bytes"], "parallel_fetches": 1, "failed_fetch_coalescing": True, "retry_after_failure": True, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
+            summary = {
+                "passed": True,
+                "routes": 6,
+                "existing_go_database": True,
+                "bootstrap_concurrency": 120,
+                "metadata_read_rounds": len(metadata_round_rates),
+                "metadata_read_requests_per_round": 120,
+                "metadata_read_concurrency": 24,
+                "metadata_read_requests_per_second_median": round(metadata_requests_per_second, 1),
+                "metadata_read_requests_per_second_min": round(min(metadata_round_rates), 1),
+                "metadata_read_requests_per_second_max": round(max(metadata_round_rates), 1),
+                "metadata_read_elapsed_ms_median": round(statistics.median(metadata_round_elapsed_ms), 1),
+                "high_concurrency_metadata_rounds": len(high_concurrency_metadata_rates),
+                "high_concurrency_metadata_requests_per_round": 2000,
+                "high_concurrency_metadata_total_requests": len(high_concurrency_metadata_rates) * 2000,
+                "high_concurrency_metadata_concurrency": 64,
+                "high_concurrency_metadata_requests_per_second_median": round(high_concurrency_metadata_rps_median, 1),
+                "high_concurrency_metadata_requests_per_second_min": round(min(high_concurrency_metadata_rates), 1),
+                "high_concurrency_metadata_requests_per_second_max": round(max(high_concurrency_metadata_rates), 1),
+                "high_concurrency_metadata_elapsed_ms_median": round(statistics.median(high_concurrency_metadata_elapsed_ms), 1),
+                "high_concurrency_l1_read_rounds": len(high_concurrency_l1_rates),
+                "high_concurrency_l1_reads_per_round": 1000,
+                "high_concurrency_l1_total_reads": len(high_concurrency_l1_rates) * 1000,
+                "high_concurrency_l1_concurrency": 64,
+                "high_concurrency_l1_reads_per_second_median": round(high_concurrency_l1_rps_median, 1),
+                "high_concurrency_l1_reads_per_second_min": round(min(high_concurrency_l1_rates), 1),
+                "high_concurrency_l1_reads_per_second_max": round(max(high_concurrency_l1_rates), 1),
+                "high_concurrency_l1_elapsed_ms_median": round(statistics.median(high_concurrency_l1_elapsed_ms), 1),
+                "high_concurrency_l1_hit_delta": high_concurrency_l1_hit_delta,
+                "high_concurrency_l1_miss_delta": high_concurrency_l1_miss_delta,
+                "concurrent_upload_rounds": len(upload_round_rates),
+                "concurrent_uploads_per_round": 24,
+                "concurrent_uploads": len(concurrent_write_results),
+                "upload_concurrency": 4,
+                "concurrent_uploads_per_second_median": round(concurrent_uploads_per_second_median, 1),
+                "concurrent_uploads_per_second_min": round(min(upload_round_rates), 1),
+                "concurrent_uploads_per_second_max": round(max(upload_round_rates), 1),
+                "process_peak_rss_kib": process_rss,
+                "upload": True,
+                "chunked_upload": True,
+                "sqlite": True,
+                "l1_cache_seed": True,
+                "l1_cache_refill": True,
+                "l1_cache_startup_index": True,
+                "l1_cache_lru_eviction": True,
+                "l1_cache_hot_reads": len(hot_reads),
+                "l1_cache_hot_reads_per_second": round(len(hot_reads) / hot_reads_elapsed, 1),
+                "l1_cache_hit_rate": final_health["cache"]["l1_hit_rate"],
+                "l1_cache_bytes": final_health["cache"]["l1_bytes"],
+                "parallel_fetches": 1,
+                "failed_fetch_coalescing": True,
+                "retry_after_failure": True,
+                "telegram_custom": True,
+                "telegram_bot_api_fallback": True,
+                "range": True,
+                "etag": True,
+            }
+            print(json.dumps(summary))
         finally:
             if rss_sampler_stop is not None:
                 rss_sampler_stop.set()
