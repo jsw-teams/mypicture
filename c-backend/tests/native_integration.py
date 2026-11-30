@@ -369,7 +369,7 @@ def main():
                     f"legacy image request disconnected; process_exit={exit_code}; server_log={server_log[-6000:]}"
                 ) from error
             assert status == 200 and body == image_bytes
-            assert gateway.fetches.get("legacy-file-id") == 1, "C should read and serve records created by the existing Go schema"
+            assert gateway.fetches.get("legacy-file-id") == 1, "C should read and serve records from the existing SQLite schema"
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
                 health_results = list(executor.map(lambda _: request(base, "/api/bootstrap"), range(120)))
             assert all(result[0] == 200 and json.loads(result[2])["ok"] for result in health_results)
@@ -607,7 +607,7 @@ def main():
             summary = {
                 "passed": True,
                 "routes": 6,
-                "existing_go_database": True,
+                "existing_sqlite_schema": True,
                 "bootstrap_concurrency": 120,
                 "metadata_read_rounds": len(metadata_round_rates),
                 "metadata_read_requests_per_round": 120,
