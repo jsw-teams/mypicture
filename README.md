@@ -28,7 +28,7 @@ The native API rewrite is implemented in `c-backend/` in C17. It uses CivetWeb f
 
 The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and Bot API fallback, streamed media responses, HTTP ranges and conditional requests. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The HTTP worker pool defaults to 16 threads (configurable from 4 to 64), with 256 KiB thread stacks. The US L1 cache is capped at 5 GiB; concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
 
-Build and run on a Linux host with CMake, a C17 compiler, SQLite3, libcurl, OpenSSL, json-c, pkg-config, and pthreads:
+Build and run on a Linux host with CMake, a C17 compiler, SQLite3, libcurl, OpenSSL, json-c, pkg-config, and pthreads. CivetWeb's CMake project also requires a C++ compiler during configuration, though MyPicture and the linked CivetWeb server sources are built as C:
 
 ~~~sh
 cmake -S c-backend -B c-backend/build -DCMAKE_BUILD_TYPE=Release
@@ -37,7 +37,7 @@ python3 c-backend/tests/native_integration.py c-backend/build/mypicture-native
 c-backend/build/mypicture-native --config configs/config.json
 ~~~
 
-The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, 120 concurrent SQLite metadata reads, regular and chunked uploads, both Telegram paths, cache fill/coalescing, and image range/ETag/HEAD behavior. On Linux it reports metadata request throughput and process RSS as CI-runner measurements, not production benchmarks. Keep the Go binary as the production service until the Linux CI build, deployment package, and live API cutover have all been verified.
+The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, 120 concurrent SQLite metadata reads, regular and chunked uploads, both Telegram paths, cache fill/coalescing, and image range/ETag/HEAD behavior. The C version passed Windows CMake, Linux CI, and a Debian 12 native build and integration run under the production service account. Linux CI reports throughput and RSS as runner measurements; target-host measurements are separate. Keep the Go binary as the production service until the production C API cutover and live endpoint checks have been verified.
 
 ## Go API compatibility baseline
 
