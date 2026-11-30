@@ -64,6 +64,9 @@ typedef struct {
 typedef struct {
   char id[17];
   int busy;
+  int result;
+  unsigned waiters;
+  uint64_t generation;
   pthread_cond_t ready;
 } MpCacheFlight;
 

@@ -183,7 +183,7 @@ int mp_cache_seed(MpApp *app, const MpImage *image, const char *source_path) {
 
 static MpCacheFlight *find_flight(MpApp *app, const char *id) {
   for (size_t i = 0; i < MP_CACHE_FLIGHTS; ++i) {
-    if (app->cache_flights[i].busy && strcmp(app->cache_flights[i].id, id) == 0) return &app->cache_flights[i];
+    if (app->cache_flights[i].id[0] != '\0' && strcmp(app->cache_flights[i].id, id) == 0) return &app->cache_flights[i];
   }
   return NULL;
 }
@@ -201,13 +201,40 @@ int mp_cache_ensure(MpApp *app, const MpImage *image, char *output, size_t outpu
     }
     MpCacheFlight *existing = find_flight(app, image->id);
     if (existing != NULL) {
-      pthread_cond_wait(&existing->ready, &app->cache_mutex);
-      pthread_mutex_unlock(&app->cache_mutex);
-      continue;
+      if (existing->busy) {
+        uint64_t generation = existing->generation;
+        ++existing->waiters;
+        while (existing->busy && existing->generation == generation) {
+          pthread_cond_wait(&existing->ready, &app->cache_mutex);
+        }
+        int flight_result = existing->generation == generation ? existing->result : -1;
+        --existing->waiters;
+        if (!existing->busy && existing->waiters == 0) {
+          existing->id[0] = '\0';
+          pthread_cond_signal(&app->cache_flight_available);
+        }
+        pthread_mutex_unlock(&app->cache_mutex);
+        if (flight_result != 0) return -1;
+        continue;
+      }
+      if (existing->result != 0) {
+        pthread_mutex_unlock(&app->cache_mutex);
+        return -1;
+      }
+      if (existing->waiters != 0) {
+        pthread_cond_wait(&app->cache_flight_available, &app->cache_mutex);
+        pthread_mutex_unlock(&app->cache_mutex);
+        continue;
+      }
     }
-    MpCacheFlight *flight = NULL;
-    for (size_t i = 0; i < MP_CACHE_FLIGHTS; ++i) {
-      if (!app->cache_flights[i].busy) { flight = &app->cache_flights[i]; break; }
+    MpCacheFlight *flight = existing;
+    if (flight == NULL) {
+      for (size_t i = 0; i < MP_CACHE_FLIGHTS; ++i) {
+        if (!app->cache_flights[i].busy && app->cache_flights[i].waiters == 0 && app->cache_flights[i].id[0] == '\0') {
+          flight = &app->cache_flights[i];
+          break;
+        }
+      }
     }
     if (flight == NULL) {
       pthread_cond_wait(&app->cache_flight_available, &app->cache_mutex);
@@ -215,6 +242,8 @@ int mp_cache_ensure(MpApp *app, const MpImage *image, char *output, size_t outpu
       continue;
     }
     flight->busy = 1;
+    flight->result = 0;
+    ++flight->generation;
     (void)snprintf(flight->id, sizeof(flight->id), "%s", image->id);
     pthread_mutex_unlock(&app->cache_mutex);
 
@@ -228,9 +257,10 @@ int mp_cache_ensure(MpApp *app, const MpImage *image, char *output, size_t outpu
 
     pthread_mutex_lock(&app->cache_mutex);
     flight->busy = 0;
-    flight->id[0] = '\0';
+    flight->result = result;
+    if (flight->waiters == 0) flight->id[0] = '\0';
     pthread_cond_broadcast(&flight->ready);
-    pthread_cond_signal(&app->cache_flight_available);
+    if (flight->waiters == 0) pthread_cond_signal(&app->cache_flight_available);
     pthread_mutex_unlock(&app->cache_mutex);
     if (result != 0) return -1;
     (void)snprintf(output, output_size, "%s", target);

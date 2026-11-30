@@ -132,6 +132,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
         if parsed.path != "/fetch":
             self.send_error(404)
             return
+        self.server.fetch_attempts += 1
         if self.server.fallback_mode:
             self.send_error(404, "custom route disabled")
             return
@@ -144,6 +145,9 @@ class GatewayHandler(BaseHTTPRequestHandler):
         self.server.fetches[file_id] = self.server.fetches.get(file_id, 0) + 1
         if self.server.slow_fetch:
             time.sleep(0.15)
+        if self.server.fail_fetch:
+            self.send_error(503, "temporary upstream failure")
+            return
         data = self.server.files[file_id]
         self.send_response(200)
         self.send_header("Content-Type", "image/png")
@@ -217,9 +221,11 @@ def main():
         image_bytes = padded_png()
         gateway.files = {"legacy-file-id": image_bytes}
         gateway.fetch_count = 0
+        gateway.fetch_attempts = 0
         gateway.fetches = {}
         gateway.requests = []
         gateway.slow_fetch = False
+        gateway.fail_fetch = False
         gateway.fallback_mode = False
         gateway_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
         gateway_thread.start()
@@ -377,6 +383,18 @@ def main():
             assert all(result[0] == 200 and result[2] == image_bytes for result in results)
             assert gateway.fetches.get("gateway-file-id") == 1, "parallel L1 misses for one immutable image should share one upstream fetch"
             assert list((root / "cache").glob(f"{image_id}.*")), "origin fetch should atomically refill L1"
+
+            list((root / "cache").glob(f"{image_id}.*"))[0].unlink()
+            gateway.fail_fetch = True
+            before_failed_flight = gateway.fetch_attempts
+            with concurrent.futures.ThreadPoolExecutor(max_workers=8) as executor:
+                failed_results = list(executor.map(lambda _: request(base, f"/file/{image_id}"), range(8)))
+            assert all(result[0] == 502 for result in failed_results)
+            assert gateway.fetch_attempts - before_failed_flight == 1, "concurrent requests should share one failed upstream fetch"
+            gateway.fail_fetch = False
+            status, _, body = request(base, f"/file/{image_id}")
+            assert status == 200 and body == image_bytes, "a later request should retry after the shared upstream failure"
+            assert gateway.fetch_attempts - before_failed_flight == 2
 
             gateway.fallback_mode = True
             fallback_form, fallback_content_type = multipart_file(image_bytes)

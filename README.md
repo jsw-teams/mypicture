@@ -37,7 +37,7 @@ python3 c-backend/tests/native_integration.py c-backend/build/mypicture-native
 c-backend/build/mypicture-native --config configs/config.json
 ~~~
 
-The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, 120 concurrent SQLite metadata reads, regular and chunked uploads, both Telegram paths, cache fill/coalescing, and image range/ETag/HEAD behavior. The C version passed Windows CMake, Linux CI, and a Debian 12 native build and integration run under the production service account. The native C API is now the active US service; the previous Go binary remains installed for rollback. Linux CI reports throughput and RSS as runner measurements; target-host measurements are separate.
+The integration check starts an isolated local API and mock TGBots gateway. It verifies existing Go-schema database reads, 120 concurrent SQLite metadata reads, regular and chunked uploads, both Telegram paths, shared success and failure results for concurrent cache misses, retry after an upstream failure, and image range/ETag/HEAD behavior. The native C API is now the active US service; the previous Go binary remains installed for rollback. Linux CI reports throughput and RSS as runner measurements; target-host measurements are separate.
 
 ## Go API compatibility baseline
 
