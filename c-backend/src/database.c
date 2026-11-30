@@ -69,15 +69,6 @@ int mp_database_open(MpDatabase *database, const char *path) {
 
   for (size_t i = 0; i < MP_DB_READERS; ++i) {
     if (open_connection(&database->readers[i], path) != SQLITE_OK) return SQLITE_CANTOPEN;
-    if (sqlite3_prepare_v2(database->readers[i], "SELECT 1", -1, &database->reader_ping_statements[i], NULL) != SQLITE_OK) {
-      return SQLITE_ERROR;
-    }
-    char query[256];
-    int length = snprintf(query, sizeof(query), "SELECT %s FROM images WHERE id=?1", image_columns);
-    if (length <= 0 || (size_t)length >= sizeof(query) ||
-        sqlite3_prepare_v2(database->readers[i], query, -1, &database->reader_image_statements[i], NULL) != SQLITE_OK) {
-      return SQLITE_ERROR;
-    }
   }
   return SQLITE_OK;
 }
@@ -85,8 +76,6 @@ int mp_database_open(MpDatabase *database, const char *path) {
 void mp_database_close(MpDatabase *database) {
   if (database->writer != NULL) sqlite3_close(database->writer);
   for (size_t i = 0; i < MP_DB_READERS; ++i) {
-    if (database->reader_image_statements[i] != NULL) sqlite3_finalize(database->reader_image_statements[i]);
-    if (database->reader_ping_statements[i] != NULL) sqlite3_finalize(database->reader_ping_statements[i]);
     if (database->readers[i] != NULL) sqlite3_close(database->readers[i]);
   }
   pthread_mutex_destroy(&database->writer_mutex);
@@ -118,10 +107,11 @@ static void release_reader(MpDatabase *database, size_t slot) {
 
 int mp_database_ping(MpDatabase *database) {
   size_t slot = 0;
-  (void)acquire_reader(database, &slot);
-  sqlite3_stmt *statement = database->reader_ping_statements[slot];
-  int result = statement == NULL ? SQLITE_MISUSE : sqlite3_step(statement);
-  if (statement != NULL) (void)sqlite3_reset(statement);
+  sqlite3 *db = acquire_reader(database, &slot);
+  sqlite3_stmt *statement = NULL;
+  int result = sqlite3_prepare_v2(db, "SELECT 1", -1, &statement, NULL);
+  if (result == SQLITE_OK) result = sqlite3_step(statement);
+  if (statement != NULL) sqlite3_finalize(statement);
   release_reader(database, slot);
   return result == SQLITE_ROW ? SQLITE_OK : result;
 }
@@ -157,16 +147,15 @@ static void read_image(sqlite3_stmt *statement, MpImage *image) {
 
 int mp_database_get_image(MpDatabase *database, const char *id, MpImage *image) {
   size_t slot = 0;
-  (void)acquire_reader(database, &slot);
-  sqlite3_stmt *statement = database->reader_image_statements[slot];
-  int result = statement == NULL ? SQLITE_MISUSE : sqlite3_clear_bindings(statement);
+  sqlite3 *db = acquire_reader(database, &slot);
+  char query[256];
+  (void)snprintf(query, sizeof(query), "SELECT %s FROM images WHERE id=?1", image_columns);
+  sqlite3_stmt *statement = NULL;
+  int result = sqlite3_prepare_v2(db, query, -1, &statement, NULL);
   if (result == SQLITE_OK) result = sqlite3_bind_text(statement, 1, id, -1, SQLITE_TRANSIENT);
   if (result == SQLITE_OK) result = sqlite3_step(statement);
   if (result == SQLITE_ROW) read_image(statement, image);
-  if (statement != NULL) {
-    (void)sqlite3_reset(statement);
-    (void)sqlite3_clear_bindings(statement);
-  }
+  if (statement != NULL) sqlite3_finalize(statement);
   release_reader(database, slot);
   return result == SQLITE_ROW ? SQLITE_OK : result;
 }

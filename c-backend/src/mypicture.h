@@ -57,8 +57,6 @@ typedef struct {
 
 typedef struct {
   sqlite3 *readers[MP_DB_READERS];
-  sqlite3_stmt *reader_image_statements[MP_DB_READERS];
-  sqlite3_stmt *reader_ping_statements[MP_DB_READERS];
   int reader_busy[MP_DB_READERS];
   sqlite3 *writer;
   pthread_mutex_t readers_mutex;
