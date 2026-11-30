@@ -46,7 +46,7 @@ int mp_config_load(MpConfig *config, const char *path) {
   read_string(root, "telegram_chat_id", config->telegram_chat_id, sizeof(config->telegram_chat_id), "");
   read_string(root, "allowed_mimes", config->allowed_mimes, sizeof(config->allowed_mimes), "image/png,image/jpeg,image/gif,image/webp");
   config->cache_max_bytes = read_integer(root, "cache_max_bytes", MP_MAX_CACHE_BYTES);
-  config->upload_max_bytes = read_integer(root, "upload_max_bytes", 50LL * 1024LL * 1024LL);
+  config->upload_max_bytes = read_integer(root, "upload_max_bytes", MP_MAX_UPLOAD_BYTES);
   config->upload_rate_limit_per_min = (int)read_integer(root, "upload_rate_limit_per_min", 20);
   config->worker_threads = (int)read_integer(root, "worker_threads", 16);
   json_object_put(root);
@@ -58,7 +58,7 @@ int mp_config_load(MpConfig *config, const char *path) {
   char *query = strchr(config->database_path, '?');
   if (query != NULL) *query = '\0';
   if (config->cache_max_bytes <= 0 || config->cache_max_bytes > MP_MAX_CACHE_BYTES) config->cache_max_bytes = MP_MAX_CACHE_BYTES;
-  if (config->upload_max_bytes <= 0 || config->upload_max_bytes > MP_MAX_REQUEST_BYTES) config->upload_max_bytes = 50LL * 1024LL * 1024LL;
+  if (config->upload_max_bytes <= 0 || config->upload_max_bytes > MP_MAX_UPLOAD_BYTES) config->upload_max_bytes = MP_MAX_UPLOAD_BYTES;
   if (config->upload_rate_limit_per_min <= 0) config->upload_rate_limit_per_min = 20;
   if (config->worker_threads < 4) config->worker_threads = 4;
   if (config->worker_threads > 64) config->worker_threads = 64;

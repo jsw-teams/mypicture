@@ -207,7 +207,7 @@
                         "attributes": {
                           "data-mp-limit": "true"
                         },
-                        "text": "单张最大 50 MiB，每次最多选择 10 张"
+                        "text": "单张最大 20 MB，每次最多选择 10 张"
                       },
                       "children": []
                     },

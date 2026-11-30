@@ -60,7 +60,8 @@ static size_t write_limited_file(char *data, size_t size, size_t count, void *co
 }
 
 static int download_limit(const MpApp *app, const MpImage *image, int64_t *limit) {
-  if (image->size_bytes <= 0 || image->size_bytes > app->config.cache_max_bytes) return 0;
+  if (image->size_bytes <= 0 || image->size_bytes > MP_MAX_TELEGRAM_FILE_BYTES ||
+      image->size_bytes > app->config.cache_max_bytes) return 0;
   *limit = image->size_bytes;
   return 1;
 }

@@ -18,7 +18,7 @@ if (app) {
   const cancelButton = app.querySelector("[data-mp-action=cancel]");
   let files = [];
   let objectUrls = [];
-  let maxBytes = 50 * 1024 * 1024;
+  let maxBytes = 20000000;
   let maxFiles = 10;
   let uploadAvailable = false;
   let request = null;

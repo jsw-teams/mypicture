@@ -120,16 +120,6 @@ jobs:
           print(f"::notice title=MyPicture C measurements::{notice}")
           PY
 
-  go:
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-go@v7
-        with:
-          go-version-file: go.mod
-          cache: true
-      - run: go test ./...
-
   frontend:
     runs-on: ubuntu-24.04
     defaults:
