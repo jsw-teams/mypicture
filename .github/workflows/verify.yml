@@ -16,8 +16,8 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Install native build dependencies
@@ -55,12 +55,49 @@ jobs:
               if line.strip():
                   print(f"::error title=Native integration output::{line}")
           PY
+      - name: Publish native performance measurements
+        if: success()
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          log = Path(os.environ["RUNNER_TEMP"]) / "native-integration.log"
+          result = None
+          for line in reversed(log.read_text(errors="replace").splitlines()):
+              try:
+                  candidate = json.loads(line)
+              except json.JSONDecodeError:
+                  continue
+              if candidate.get("passed"):
+                  result = candidate
+                  break
+          if result is None:
+              raise SystemExit("native integration did not emit its passing metrics")
+
+          metrics = {
+              "metadata_read_requests_per_second": result["metadata_read_requests_per_second"],
+              "concurrent_uploads": result["concurrent_uploads"],
+              "upload_concurrency": result["upload_concurrency"],
+              "concurrent_uploads_per_second": result["concurrent_uploads_per_second"],
+              "process_rss_kib": result["process_rss_kib"],
+              "l1_cache_hit_rate": result["l1_cache_hit_rate"],
+              "l1_cache_bytes": result["l1_cache_bytes"],
+          }
+          markdown = "### MyPicture C backend measurements\n\n```json\n"
+          markdown += json.dumps(metrics, indent=2) + "\n```\n"
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write(markdown)
+          notice = ", ".join(f"{key}={value}" for key, value in metrics.items())
+          print(f"::notice title=MyPicture C measurements::{notice}")
+          PY
 
   go:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
         with:
           go-version-file: go.mod
           cache: true
@@ -72,8 +109,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
       - run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
