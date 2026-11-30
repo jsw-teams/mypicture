@@ -20,7 +20,7 @@ Open the local Studio preview shown by EdgePress. Build the static site with:
 edgepress build
 ~~~
 
-The output is frontend/dist/. Deploy it to the future upload hostname after that hostname is assigned. The browser sends anonymous upload and bootstrap requests to https://api.js.gripe; no API credentials are placed in the static site. Selected images stay in local object URLs until the user starts an upload.
+The output is frontend/dist/. The assigned public frontend hostname is https://img.js.gripe; publish the static output through its configured host, with DNS remaining operator-managed. The browser sends anonymous upload and bootstrap requests to https://api.js.gripe; no API credentials are placed in the static site. Selected images stay in local object URLs until the user starts an upload.
 
 ## Native C API
 
@@ -55,7 +55,7 @@ The public upload API is anonymous and uses no cookies. The Worker streams uploa
 
 ## Deployment
 
-The systemd unit in `deploy/systemd/mypicture.service` starts the native C binary at `/opt/mypicture/mypicture-native`; the active US API is C17. The static frontend is deployed separately through EdgePress's configured static deployment process. api.js.gripe handles international media delivery and the Worker L2 cache. Do not configure an upload hostname until its name and DNS are provided.
+The systemd unit in `deploy/systemd/mypicture.service` starts the native C binary at `/opt/mypicture/mypicture-native`; the active US API is C17. The static frontend is deployed separately through EdgePress's configured static deployment process at `img.js.gripe`. api.js.gripe handles international media delivery and the Worker L2 cache. DNS remains operator-managed.
 
 Install the API as the dedicated `mypicture` system user with `deploy/systemd/mypicture.service`. Keep `/etc/mypicture/config.json` readable only by root and the service group, bind the API to `127.0.0.1:8080`, and store SQLite, temporary files, and the 5 GiB L1 cache under `/var/lib/mypicture`. Set `telegram_bot_token` and `telegram_chat_id` in that private config before enabling uploads. `/api/bootstrap` reports whether both values are configured; if they are missing, the browser keeps local image selection and previews available while disabling upload. The production host currently reports uploads available; credentials stay only in its private config.
 
