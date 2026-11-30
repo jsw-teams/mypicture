@@ -26,6 +26,13 @@ FetchContent_MakeAvailable(civetweb)
 
 find_package(Threads REQUIRED)
 find_package(SQLite3 REQUIRED)
+if(TARGET SQLite3::SQLite3)
+  set(MP_SQLITE3_TARGET SQLite3::SQLite3)
+elseif(TARGET SQLite::SQLite3)
+  set(MP_SQLITE3_TARGET SQLite::SQLite3)
+else()
+  message(FATAL_ERROR "FindSQLite3 did not provide a supported imported target")
+endif()
 find_package(CURL REQUIRED)
 find_package(OpenSSL REQUIRED COMPONENTS Crypto)
 find_package(json-c CONFIG QUIET)
@@ -49,7 +56,7 @@ add_executable(mypicture-native
 target_include_directories(mypicture-native PRIVATE ${civetweb_SOURCE_DIR}/include)
 target_link_libraries(mypicture-native PRIVATE
   civetweb-c-library
-  SQLite3::SQLite3
+  ${MP_SQLITE3_TARGET}
   CURL::libcurl
   OpenSSL::Crypto
   ${MP_JSONC_TARGET}
