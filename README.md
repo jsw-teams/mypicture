@@ -26,7 +26,7 @@ The output is frontend/dist/. Deploy it to the future upload hostname after that
 
 The native API rewrite is implemented in `c-backend/` in C17. It uses CivetWeb for HTTP, SQLite's official C library for metadata storage, libcurl for the TGBots and Telegram transfers, OpenSSL for image IDs and hashes, and json-c for API/config data. The SQLite tables remain compatible with the existing Go service, so the C binary can read the current database without a data conversion.
 
-The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and Bot API fallback, streamed media responses, HTTP ranges and conditional requests. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The US L1 cache is capped at 5 GiB; concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
+The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and Bot API fallback, streamed media responses, HTTP ranges and conditional requests. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The HTTP worker pool defaults to 16 threads (configurable from 4 to 64), with 256 KiB thread stacks. The US L1 cache is capped at 5 GiB; concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
 
 Build and run on a Linux host with CMake, a C17 compiler, SQLite3, libcurl, OpenSSL, json-c, pkg-config, and pthreads:
 
