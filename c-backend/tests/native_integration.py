@@ -299,7 +299,22 @@ def main():
             assert status == 200 and json.loads(body)["images"][0]["id"] == "aaaaaaaaaaaaaaaa"
             status, _, body = request(base, "/api/file/aaaaaaaaaaaaaaaa/info")
             assert status == 200 and json.loads(body)["name"] == "legacy.png"
-            status, _, body = request(base, "/file/aaaaaaaaaaaaaaaa")
+            try:
+                status, _, body = request(base, "/file/aaaaaaaaaaaaaaaa")
+            except Exception as error:
+                exit_code = process.poll()
+                if exit_code is None:
+                    process.terminate()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait(timeout=5)
+                    exit_code = process.returncode
+                server_log = process.stderr.read().decode(errors="replace") if process.stderr is not None else ""
+                raise RuntimeError(
+                    f"legacy image request disconnected; process_exit={exit_code}; server_log={server_log[-6000:]}"
+                ) from error
             assert status == 200 and body == image_bytes
             assert gateway.fetches.get("legacy-file-id") == 1, "C should read and serve records created by the existing Go schema"
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
@@ -361,12 +376,13 @@ def main():
 
             print(json.dumps({"passed": True, "routes": 6, "existing_go_database": True, "bootstrap_concurrency": 120, "upload": True, "chunked_upload": True, "sqlite": True, "l1_cache_seed": True, "l1_cache_refill": True, "parallel_fetches": 1, "telegram_custom": True, "telegram_bot_api_fallback": True, "range": True, "etag": True}))
         finally:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait(timeout=5)
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
             gateway.shutdown()
             gateway.server_close()
             gateway_thread.join(timeout=2)
