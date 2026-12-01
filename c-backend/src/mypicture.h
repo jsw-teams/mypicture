@@ -30,6 +30,7 @@ typedef struct {
   char temp_dir[MP_PATH_MAX];
   char cache_dir[MP_PATH_MAX];
   char tgbots_base_url[1024];
+  char telegram_api_base_url[1024];
   char media_base_url[1024];
   char telegram_bot_token[512];
   char telegram_chat_id[256];

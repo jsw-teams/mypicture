@@ -1,8 +1,8 @@
 # MyPicture
 
-MyPicture is a small static upload and preview site backed by an API. Its public frontend is authored as Markdown and reusable EdgePress elements; the API stores image metadata in SQLite and sends uploaded files to the configured TGBots gateway. The US API node keeps a bounded L1 file cache (up to 5 GiB); api.js.gripe serves public media through its Worker L2 cache.
+MyPicture is a small static upload and preview site backed by an API. Its public frontend is authored as Markdown and reusable EdgePress elements; the API stores image metadata in SQLite and sends uploaded files through the configured TGBots gateway with an official Telegram Bot API fallback. The US API node keeps a bounded L1 file cache (up to 5 GiB); api.js.gripe serves public media through its Worker L2 cache.
 
-The frontend has no administrator panel or account system. It supports selecting, dragging, uploading, locally previewing, and copying links for images.
+The frontend has no administrator panel or account system. It supports selecting, dragging, uploading, previewing uploaded images, and copying their links. Selected files are not rendered in a separate local preview panel.
 
 ## Local frontend
 
@@ -20,13 +20,13 @@ Open the local Studio preview shown by EdgePress. Build the static site with:
 edgepress build
 ~~~
 
-The output is frontend/dist/. The assigned public frontend hostname is https://img.js.gripe; publish the static output through its configured host, with DNS remaining operator-managed. The browser sends anonymous upload and bootstrap requests to https://api.js.gripe; no API credentials are placed in the static site. Selected images stay in local object URLs until the user starts an upload.
+The output is frontend/dist/. The assigned public frontend hostname is https://img.js.gripe; publish the static output through its configured host, with DNS remaining operator-managed. The browser sends anonymous upload and bootstrap requests to https://api.js.gripe; no API credentials are placed in the static site. After upload, previews use the returned public media URL through the API Worker and US VPC.
 
 ## Native C API
 
 The API is implemented in `c-backend/` in C17. It uses CivetWeb for HTTP, SQLite's C library for metadata storage, libcurl for the TGBots and Telegram transfers, OpenSSL for image IDs and hashes, and json-c for API/config data. The database is SQLite, whose source is maintained in the [official GitHub mirror](https://github.com/sqlite/sqlite) in C. It is a general-purpose embedded SQL database and fits this single-node metadata workload without requiring a separate database service. WAL allows concurrent readers while writes are serialized. The C service reads the existing production SQLite tables without a data conversion.
 
-The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and Bot API fallback, streamed media responses, HTTP ranges and conditional requests. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The HTTP worker pool defaults to 16 threads (configurable from 4 to 64), with 256 KiB thread stacks. The US L1 cache is capped at 5 GiB. It builds an in-memory hash and LRU index once at startup, enforces the byte budget without rescanning the full directory for every insertion, and updates on-disk LRU timestamps at most once per minute for frequently read files. Each response streams from an already-open file handle, so an eviction cannot interrupt a response in progress. Concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
+The C API carries the existing routes, upload limits, image validation, batch metadata, Telegram gateway and official Bot API fallback, streamed media responses, HTTP ranges and conditional requests. When the custom TGBots gateway returns Cloudflare CNAME error 1014, uploads fall back to `https://api.telegram.org` directly from the US VPS. Its SQLite setup uses WAL, a 16-connection read pool and serialized writes. The HTTP worker pool defaults to 16 threads (configurable from 4 to 64), with 256 KiB thread stacks. The US L1 cache is capped at 5 GiB. It builds an in-memory hash and LRU index once at startup, enforces the byte budget without rescanning the full directory for every insertion, and updates on-disk LRU timestamps at most once per minute for frequently read files. Each response streams from an already-open file handle, so an eviction cannot interrupt a response in progress. Concurrent requests for the same uncached image share one upstream fetch. Upload concurrency and distinct cold-cache fetches are bounded.
 
 Build and run on a Linux host with CMake, a C17 compiler, SQLite3, libcurl, OpenSSL, json-c, pkg-config, and pthreads. CivetWeb's CMake project also requires a C++ compiler during configuration, though MyPicture and the linked CivetWeb server sources are built as C:
 

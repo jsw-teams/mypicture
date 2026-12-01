@@ -48,6 +48,14 @@ def image_at_size(size, value):
 class GatewayHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         self.server.requests.append(("POST", self.path))
+        if self.path == "/gateway/upload" and self.server.cloudflare_1014:
+            payload = b"error code: 1014"
+            self.send_response(403)
+            self.send_header("Content-Type", "text/plain")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path == "/bottest-bot-token/getFile":
             length = int(self.headers.get("Content-Length", "0"))
             post_body = self.rfile.read(length).decode("ascii")
@@ -64,10 +72,10 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(encoded)
             return
-        if self.path not in ("/upload", "/bottest-bot-token/sendDocument"):
+        if self.path not in ("/gateway/upload", "/bottest-bot-token/sendDocument"):
             self.send_error(404)
             return
-        if self.path == "/upload" and self.server.fallback_mode:
+        if self.path == "/gateway/upload" and self.server.fallback_mode:
             self.send_error(404, "custom route disabled")
             return
         length = int(self.headers.get("Content-Length", "0"))
@@ -86,7 +94,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
                 uploaded = part.get_payload(decode=True)
             else:
                 fields[name] = part.get_payload(decode=True).decode("utf-8")
-        custom_upload = self.path == "/upload"
+        custom_upload = self.path == "/gateway/upload"
         token_valid = fields.get("bot_token") == "test-bot-token" if custom_upload else self.path.startswith("/bottest-bot-token/")
         if not token_valid or fields.get("chat_id") != "test-chat-id" or uploaded is None:
             self.send_error(400, "missing gateway fields")
@@ -139,7 +147,7 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
-        if parsed.path != "/fetch":
+        if parsed.path != "/gateway/fetch":
             self.send_error(404)
             return
         self.server.fetch_attempts += 1
@@ -253,6 +261,7 @@ def main():
         gateway.slow_fetch = False
         gateway.fail_fetch = False
         gateway.fallback_mode = False
+        gateway.cloudflare_1014 = False
         gateway_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
         gateway_thread.start()
 
@@ -308,7 +317,8 @@ def main():
             "temp_dir": str(root / "tmp"),
             "cache_dir": str(root / "cache"),
             "cache_max_bytes": 2097152,
-            "tgbots_base_url": f"http://127.0.0.1:{gateway.server_port}",
+            "tgbots_base_url": f"http://127.0.0.1:{gateway.server_port}/gateway",
+            "telegram_api_base_url": f"http://127.0.0.1:{gateway.server_port}",
             "media_base_url": "https://api.js.gripe/media",
             "telegram_bot_token": "test-bot-token",
             "telegram_chat_id": "test-chat-id",
@@ -487,6 +497,18 @@ def main():
                 gateway.fail_fetch, gateway.fallback_mode,
             )
             assert list((root / "cache").glob(f"{fallback_image_id}.*")), "Bot API fallback should refill L1"
+
+            gateway.fallback_mode = False
+            gateway.cloudflare_1014 = True
+            cf_form, cf_content_type = multipart_file(image_bytes)
+            status, _, body = request_chunked(base, "/upload", cf_form, cf_content_type)
+            assert status == 200, body.decode(errors="replace")
+            cf_upload = json.loads(body)
+            assert cf_upload["ok"] and cf_upload["images"][0]["id"]
+            assert ("POST", "/bottest-bot-token/sendDocument") in gateway.requests, (
+                "Cloudflare CNAME error 1014 must fall back to the official Telegram Bot API"
+            )
+            gateway.cloudflare_1014 = False
 
             gateway.fallback_mode = False
             cache_dir = root / "cache"

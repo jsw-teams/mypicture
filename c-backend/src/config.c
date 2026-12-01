@@ -41,6 +41,7 @@ int mp_config_load(MpConfig *config, const char *path) {
   read_string(root, "temp_dir", config->temp_dir, sizeof(config->temp_dir), "/var/lib/mypicture/tmp");
   read_string(root, "cache_dir", config->cache_dir, sizeof(config->cache_dir), "/var/lib/mypicture/cache");
   read_string(root, "tgbots_base_url", config->tgbots_base_url, sizeof(config->tgbots_base_url), "https://gateway.js.gripe/api/v1/tgbots");
+  read_string(root, "telegram_api_base_url", config->telegram_api_base_url, sizeof(config->telegram_api_base_url), "https://api.telegram.org");
   read_string(root, "media_base_url", config->media_base_url, sizeof(config->media_base_url), "https://api.js.gripe/media");
   read_string(root, "telegram_bot_token", config->telegram_bot_token, sizeof(config->telegram_bot_token), "");
   read_string(root, "telegram_chat_id", config->telegram_chat_id, sizeof(config->telegram_chat_id), "");
@@ -64,11 +65,14 @@ int mp_config_load(MpConfig *config, const char *path) {
   if (config->worker_threads > 64) config->worker_threads = 64;
 
   override_from_env(config->tgbots_base_url, sizeof(config->tgbots_base_url), "MYPIC_TGBOTS_BASE_URL");
+  override_from_env(config->telegram_api_base_url, sizeof(config->telegram_api_base_url), "MYPIC_TELEGRAM_API_BASE_URL");
   override_from_env(config->media_base_url, sizeof(config->media_base_url), "MYPIC_MEDIA_BASE_URL");
   override_from_env(config->telegram_bot_token, sizeof(config->telegram_bot_token), "MYPIC_TELEGRAM_BOT_TOKEN");
   override_from_env(config->telegram_chat_id, sizeof(config->telegram_chat_id), "MYPIC_TELEGRAM_CHAT_ID");
   size_t base_length = strlen(config->tgbots_base_url);
   while (base_length > 0 && config->tgbots_base_url[base_length - 1] == '/') config->tgbots_base_url[--base_length] = '\0';
+  base_length = strlen(config->telegram_api_base_url);
+  while (base_length > 0 && config->telegram_api_base_url[base_length - 1] == '/') config->telegram_api_base_url[--base_length] = '\0';
   base_length = strlen(config->media_base_url);
   while (base_length > 0 && config->media_base_url[base_length - 1] == '/') config->media_base_url[--base_length] = '\0';
   return 0;

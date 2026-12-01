@@ -5,6 +5,7 @@
   "cache_dir": "/var/lib/mypicture/cache",
   "cache_max_bytes": 5368709120,
   "tgbots_base_url": "https://gateway.js.gripe/api/v1/tgbots",
+  "telegram_api_base_url": "https://api.telegram.org",
   "media_base_url": "https://api.js.gripe/media",
   "telegram_bot_token": "",
   "telegram_chat_id": "",

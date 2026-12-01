@@ -103,10 +103,10 @@ static int read_required_string(json_object *root, const char *key, char *target
   return 1;
 }
 
-static int make_bot_method_url(CURL *curl, const MpApp *app, const char *method, char *url, size_t size) {
+static int make_bot_method_url(CURL *curl, const MpApp *app, const char *base_url, const char *method, char *url, size_t size) {
   char *token = curl_easy_escape(curl, app->config.telegram_bot_token, 0);
   if (token == NULL) return 0;
-  int length = snprintf(url, size, "%s/bot%s/%s", app->config.tgbots_base_url, token, method);
+  int length = snprintf(url, size, "%s/bot%s/%s", base_url, token, method);
   curl_free(token);
   return length > 0 && (size_t)length < size;
 }
@@ -163,7 +163,7 @@ static int telegram_compatible_upload(MpApp *app, const MpUploadFile *file, MpIm
   char url[2048];
   ResponseBuffer response = {0};
   curl_mime *form = curl_mime_init(curl);
-  int ready = form != NULL && make_bot_method_url(curl, app, "sendDocument", url, sizeof(url));
+  int ready = form != NULL && make_bot_method_url(curl, app, app->config.telegram_api_base_url, "sendDocument", url, sizeof(url));
   curl_mimepart *chat = ready ? curl_mime_addpart(form) : NULL;
   curl_mimepart *document = ready ? curl_mime_addpart(form) : NULL;
   curl_mimepart *detection = ready ? curl_mime_addpart(form) : NULL;
@@ -219,7 +219,8 @@ int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result) {
   CURLcode transfer = ready ? curl_easy_perform(curl) : CURLE_FAILED_INIT;
   long status = 0;
   (void)curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
-  int fallback = status == 404 || status == 405 || status == 501;
+  int gateway_rejected_by_cloudflare = status == 403 && response.data != NULL && strstr(response.data, "error code: 1014") != NULL;
+  int fallback = status == 404 || status == 405 || status == 501 || gateway_rejected_by_cloudflare;
   int valid_json = 0;
   int valid = transfer == CURLE_OK && status >= 200 && status < 300 && !response.overflow &&
               response.data != NULL && parse_custom_upload(response.data, result, &valid_json);
@@ -250,7 +251,7 @@ static int parse_telegram_file_path(const char *text, char *output, size_t outpu
 static int make_telegram_file_url(CURL *curl, const MpApp *app, const char *file_path, char *url, size_t url_size) {
   char *token = curl_easy_escape(curl, app->config.telegram_bot_token, 0);
   if (token == NULL) return 0;
-  size_t used = (size_t)snprintf(url, url_size, "%s/file/bot%s/", app->config.tgbots_base_url, token);
+  size_t used = (size_t)snprintf(url, url_size, "%s/file/bot%s/", app->config.telegram_api_base_url, token);
   curl_free(token);
   if (used >= url_size) return 0;
   const char *segment = file_path;
@@ -280,7 +281,7 @@ static int telegram_compatible_fetch(MpApp *app, const MpImage *image, const cha
   char *file_id = curl_easy_escape(curl, image->telegram_file_id, 0);
   char get_file_url[2048];
   ResponseBuffer response = {0};
-  int ready = file_id != NULL && make_bot_method_url(curl, app, "getFile", get_file_url, sizeof(get_file_url));
+  int ready = file_id != NULL && make_bot_method_url(curl, app, app->config.telegram_api_base_url, "getFile", get_file_url, sizeof(get_file_url));
   char post_fields[1200];
   int post_size = ready ? snprintf(post_fields, sizeof(post_fields), "file_id=%s", file_id) : -1;
   if (file_id != NULL) curl_free(file_id);
