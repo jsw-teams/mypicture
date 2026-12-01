@@ -13,8 +13,6 @@ if (app) {
   const clearButton = app.querySelector("[data-mp-action=clear]");
   const uploadButton = app.querySelector("[data-mp-action=upload]");
   const cancelButton = app.querySelector("[data-mp-action=cancel]");
-  const motionButton = app.querySelector("[data-mp-motion]");
-  const motionPreference = matchMedia("(prefers-reduced-motion: reduce)");
   let files = [];
   const maxBytes = 15000000;
   const maxFiles = 10;
@@ -69,30 +67,6 @@ if (app) {
     button.setAttribute("aria-label", label);
     button.title = label;
   };
-  let userPrefersReducedMotion = (() => {
-    try { return localStorage.getItem("mypicture.motion") === "reduce"; }
-    catch { return false; }
-  })();
-  const syncMotionPreference = () => {
-    const reduce = motionPreference.matches || userPrefersReducedMotion;
-    app.dataset.motion = reduce ? "reduced" : "full";
-    if (motionButton) {
-      motionButton.setAttribute("aria-pressed", String(reduce));
-      motionButton.disabled = motionPreference.matches;
-      setIconButtonLabel(motionButton, motionPreference.matches ? "已按系统偏好减少动态效果" : reduce ? "恢复动态效果" : "减少动态效果");
-    }
-  };
-  syncMotionPreference();
-  motionButton?.addEventListener("click", () => {
-    if (motionPreference.matches) return;
-    const reduce = app.dataset.motion !== "reduced";
-    userPrefersReducedMotion = reduce;
-    try { localStorage.setItem("mypicture.motion", reduce ? "reduce" : "full"); }
-    catch { /* The in-memory preference remains available for this page. */ }
-    syncMotionPreference();
-  });
-  motionPreference.addEventListener?.("change", syncMotionPreference);
-
   setIconButtonLabel(chooseButton, "选择图片");
   setIconButtonLabel(clearButton, "清空所选图片");
   setIconButtonLabel(uploadButton, "开始上传");
@@ -115,6 +89,7 @@ if (app) {
       selection.append(row);
     });
     uploadButton.disabled = files.length === 0 || Boolean(request);
+    clearButton.hidden = files.length === 0;
     clearButton.disabled = files.length === 0 || Boolean(request);
   };
   const appendFiles = (incoming) => {

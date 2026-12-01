@@ -1,6 +1,6 @@
 ---
-title: "MyPicture 图片上传"
-description: "选择或拖放图片，上传后获取图片链接。"
+title: "让图片，轻装出发"
+description: "上传图片，预览并复制分享链接。"
 lang: zh-CN
 url: /
 homepage: true

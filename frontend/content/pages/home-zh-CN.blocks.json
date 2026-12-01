@@ -12,8 +12,8 @@
       "type": "section",
       "props": {
         "id": "mp-upload-app",
-        "className": "container-xxl",
-        "aria-label": "图片上传与已上传图片预览",
+        "className": "mp-app",
+        "aria-label": "MyPicture 图片上传与预览",
         "attributes": {
           "data-mp-app": "true",
           "data-api-base": "https://api.js.gripe"
@@ -51,81 +51,104 @@
                   "id": "mp-upload-panel",
                   "type": "container",
                   "props": {
-                    "className": "mp-panel mp-upload-panel"
+                    "className": "mp-panel"
                   },
                   "children": [
                     {
-                      "id": "mp-motion-toggle",
-                      "type": "button",
-                      "props": {
-                        "className": "mp-motion-toggle",
-                      "text": "减少动态效果",
-                        "aria-label": "减少动态效果",
-                        "title": "减少动态效果",
-                        "attributes": {
-                          "data-mp-motion": "true",
-                          "aria-pressed": "false"
-                        }
-                      },
-                      "children": [
-                        {
-                          "id": "mp-motion-icon",
-                          "type": "icon",
-                          "props": {
-                            "name": "player-pause",
-                            "size": 19
-                          },
-                          "children": []
-                        }
-                      ]
-                    },
-                    {
-                      "id": "mp-gallery",
+                      "id": "mp-intro",
                       "type": "container",
                       "props": {
-                        "className": "mp-gallery",
-                        "attributes": {
-                          "aria-label": "精选图片展示",
-                          "data-mp-gallery": "true"
-                        }
+                        "className": "mp-intro"
                       },
                       "children": [
                         {
-                          "id": "mp-gallery-bear",
-                          "type": "image",
+                          "id": "mp-intro-copy",
+                          "type": "container",
                           "props": {
-                            "src": "/gallery/bear-creek.webp",
-                            "alt": "台湾黑熊在溪边林地中行走",
-                            "className": "mp-gallery-card mp-gallery-card--bear",
-                            "loading": "eager",
-                            "width": 820,
-                            "height": 615
+                            "className": "mp-intro-copy"
                           },
-                          "children": []
+                          "children": [
+                            {
+                              "id": "mp-eyebrow",
+                              "type": "text",
+                              "props": {
+                                "className": "mp-eyebrow",
+                                "text": "图片分享工具"
+                              },
+                              "children": []
+                            },
+                            {
+                              "id": "mp-title",
+                              "type": "heading",
+                              "props": {
+                                "level": 1,
+                                "className": "mp-title",
+                                "text": "让图片，轻装出发"
+                              },
+                              "children": []
+                            },
+                            {
+                              "id": "mp-subtitle",
+                              "type": "text",
+                              "props": {
+                                "className": "mp-subtitle",
+                                "text": "上传后，复制链接即可分享。"
+                              },
+                              "children": []
+                            }
+                          ]
                         },
                         {
-                          "id": "mp-gallery-arch",
-                          "type": "image",
+                          "id": "mp-gallery",
+                          "type": "container",
                           "props": {
-                            "src": "/gallery/terracotta-arch.webp",
-                            "alt": "暖色陶土拱门与庭院光影",
-                            "className": "mp-gallery-card mp-gallery-card--arch",
-                            "width": 820,
-                            "height": 615
+                            "className": "mp-gallery",
+                            "attributes": {
+                              "aria-label": "精选图片展示",
+                              "data-mp-gallery": "true"
+                            }
                           },
-                          "children": []
-                        },
-                        {
-                          "id": "mp-gallery-leaves",
-                          "type": "image",
-                          "props": {
-                            "src": "/gallery/autumn-leaves.webp",
-                            "alt": "秋日阳光下的枝叶",
-                            "className": "mp-gallery-card mp-gallery-card--leaves",
-                            "width": 820,
-                            "height": 615
-                          },
-                          "children": []
+                          "children": [
+                            {
+                              "id": "mp-gallery-bear",
+                              "type": "image",
+                              "props": {
+                                "src": "/gallery/bear-creek.webp",
+                                "alt": "台湾黑熊在溪边林地中行走",
+                                "className": "mp-gallery-card mp-gallery-card--bear",
+                                "loading": "eager",
+                                "width": 820,
+                                "height": 615
+                              },
+                              "children": []
+                            },
+                            {
+                              "id": "mp-gallery-arch",
+                              "type": "image",
+                              "props": {
+                                "src": "/gallery/terracotta-arch.webp",
+                                "alt": "暖色陶土拱门与庭院光影",
+                                "className": "mp-gallery-card mp-gallery-card--arch",
+                                "loading": "lazy",
+                                "width": 820,
+                                "height": 615
+                              },
+                              "children": []
+                            },
+                            {
+                              "id": "mp-gallery-leaves",
+                              "type": "image",
+                              "props": {
+                                "src": "/gallery/autumn-leaves.webp",
+                                "alt": "秋日阳光下的枝叶",
+                                "className": "mp-gallery-card mp-gallery-card--leaves",
+                                "loading": "lazy",
+                                "width": 820,
+                                "height": 615
+                              },
+                              "children": []
+                            }
+                          ]
                         }
                       ]
                     },
@@ -147,7 +170,7 @@
                           "type": "icon",
                           "props": {
                             "name": "upload",
-                            "size": 46,
+                            "size": 38,
                             "className": "mp-drop-icon"
                           },
                           "children": []
@@ -165,7 +188,7 @@
                           "id": "mp-drop-copy",
                           "type": "text",
                           "props": {
-                            "text": "PNG、JPG、GIF、WebP"
+                            "text": "或点击选择 PNG、JPG、GIF、WebP"
                           },
                           "children": []
                         }
@@ -185,7 +208,7 @@
                           "id": "mp-choose",
                           "type": "button",
                           "props": {
-                            "text": "选图",
+                            "text": "选择图片",
                             "className": "mp-action-button mp-action-button--secondary",
                             "attributes": {
                               "data-mp-action": "choose"
@@ -199,7 +222,7 @@
                               "type": "icon",
                               "props": {
                                 "name": "photo",
-                                "size": 18
+                                "size": 20
                               },
                               "children": []
                             }
@@ -210,6 +233,7 @@
                           "type": "button",
                           "props": {
                             "text": "清空",
+                            "hidden": true,
                             "className": "mp-action-button mp-action-button--quiet",
                             "attributes": {
                               "data-mp-action": "clear"
@@ -223,7 +247,7 @@
                               "type": "icon",
                               "props": {
                                 "name": "x",
-                                "size": 18
+                                "size": 20
                               },
                               "children": []
                             }
@@ -248,7 +272,7 @@
                               "type": "icon",
                               "props": {
                                 "name": "upload",
-                                "size": 18
+                                "size": 21
                               },
                               "children": []
                             }
@@ -273,7 +297,7 @@
                               "type": "icon",
                               "props": {
                                 "name": "x",
-                                "size": 18
+                                "size": 20
                               },
                               "children": []
                             }
@@ -290,7 +314,7 @@
                         "attributes": {
                           "data-mp-limit": "true"
                         },
-                        "text": "每张最多 15 MB，单次最多 10 张"
+                        "text": "单张最多 15 MB，一次最多 10 张"
                       },
                       "children": []
                     },
