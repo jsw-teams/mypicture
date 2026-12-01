@@ -38,7 +38,11 @@ static int upload_field_found(const char *key, const char *filename, char *path,
   MpUploadState *state = (MpUploadState *)user_data;
   state->current_file = -1;
   if (path_size > 0) path[0] = '\0';
-  if (filename == NULL || key == NULL || strcmp(key, "files") != 0) return MG_FORM_FIELD_STORAGE_GET;
+  // Browsers and intermediaries can use RFC 5987 filename* without the
+  // legacy filename parameter. CivetWeb does not expose filename* here, so
+  // accept the exact file field even when its optional filename is absent.
+  // The payload is still size-limited and validated by its actual image bytes.
+  if (key == NULL || strcmp(key, "files") != 0) return MG_FORM_FIELD_STORAGE_GET;
   if (state->count >= MP_MAX_UPLOAD_FILES) { state->error_status = 413; return MG_FORM_FIELD_STORAGE_ABORT; }
   char pattern[MP_PATH_MAX];
   int length = snprintf(pattern, sizeof(pattern), "%s/mypicture-XXXXXX", state->app->config.temp_dir);

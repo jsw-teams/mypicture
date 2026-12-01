@@ -222,11 +222,17 @@ def request_chunked(base, path, data, content_type):
     return result
 
 
-def multipart_file(data, filename="sample.png"):
+def multipart_file(data, filename="sample.png", *, extended_filename=False):
     boundary = "mypicture-integration-boundary"
+    disposition = (
+        f"Content-Disposition: form-data; name=\"files\"; filename*=UTF-8''"
+        + urllib.parse.quote(filename.encode("utf-8"))
+        if extended_filename
+        else f'Content-Disposition: form-data; name="files"; filename="{filename}"'
+    )
     body = (
         f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="files"; filename="{filename}"\r\n'
+        f"{disposition}\r\n"
         "Content-Type: image/png\r\n\r\n"
     ).encode() + data + f"\r\n--{boundary}--\r\n".encode()
     return body, f"multipart/form-data; boundary={boundary}"
@@ -417,6 +423,25 @@ def main():
             assert image["width"] == 2 and image["height"] == 1
             assert image["url"] == f"https://api.js.gripe/media/{image['id']}"
             image_id = image["id"]
+
+            unicode_form, unicode_content_type = multipart_file(image_bytes, "屏幕截图 2026-12-01 082915.png")
+            status, _, body = request(
+                base, "/upload", "POST", unicode_form, {"Content-Type": unicode_content_type}
+            )
+            assert status == 200, body.decode(errors="replace")
+            unicode_upload = json.loads(body)
+            assert unicode_upload["ok"] and unicode_upload["images"][0]["name"] == "屏幕截图 2026-12-01 082915.png"
+
+            extended_form, extended_content_type = multipart_file(
+                image_bytes, "屏幕截图.png", extended_filename=True
+            )
+            status, _, body = request(
+                base, "/upload", "POST", extended_form, {"Content-Type": extended_content_type}
+            )
+            assert status == 200, body.decode(errors="replace")
+            extended_upload = json.loads(body)
+            assert extended_upload["ok"] and extended_upload["count"] == 1
+            assert extended_upload["images"][0]["name"] == "image"
 
             status, _, body = request(base, f"/api/file/{image_id}/info")
             assert status == 200 and json.loads(body)["id"] == image_id
