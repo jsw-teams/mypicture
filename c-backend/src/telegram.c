@@ -157,7 +157,41 @@ static int parse_telegram_upload(const char *text, MpImage *result) {
   return valid;
 }
 
-static int telegram_compatible_upload(MpApp *app, const MpUploadFile *file, MpImage *result) {
+static int contains_case_insensitive(const char *text, const char *needle) {
+  if (text == NULL || needle == NULL || needle[0] == '\0') return 0;
+  size_t needle_length = strlen(needle);
+  for (const char *cursor = text; *cursor != '\0'; ++cursor) {
+    if (strncasecmp(cursor, needle, needle_length) == 0) return 1;
+  }
+  return 0;
+}
+
+static MpTelegramUploadFailure classify_telegram_upload_failure(const char *text) {
+  json_object *body = json_tokener_parse(text);
+  if (body == NULL || !json_object_is_type(body, json_type_object)) {
+    if (body != NULL) json_object_put(body);
+    return MP_TELEGRAM_UPLOAD_FAILURE_GENERIC;
+  }
+  json_object *description = NULL;
+  const char *message = json_object_object_get_ex(body, "description", &description) &&
+                        json_object_is_type(description, json_type_string)
+    ? json_object_get_string(description)
+    : NULL;
+  MpTelegramUploadFailure failure = MP_TELEGRAM_UPLOAD_FAILURE_GENERIC;
+  if (contains_case_insensitive(message, "chat not found")) {
+    failure = MP_TELEGRAM_UPLOAD_FAILURE_CHAT_NOT_FOUND;
+  } else if (contains_case_insensitive(message, "not enough rights") ||
+             contains_case_insensitive(message, "not a member") ||
+             contains_case_insensitive(message, "was kicked") ||
+             contains_case_insensitive(message, "have no rights") ||
+             contains_case_insensitive(message, "can't send messages")) {
+    failure = MP_TELEGRAM_UPLOAD_FAILURE_PERMISSION;
+  }
+  json_object_put(body);
+  return failure;
+}
+
+static int telegram_compatible_upload(MpApp *app, const MpUploadFile *file, MpImage *result, MpTelegramUploadFailure *failure) {
   CURL *curl = curl_easy_init();
   if (curl == NULL) return 0;
   char url[2048];
@@ -186,13 +220,17 @@ static int telegram_compatible_upload(MpApp *app, const MpUploadFile *file, MpIm
   (void)curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
   int valid = transfer == CURLE_OK && status >= 200 && status < 300 && !response.overflow &&
               response.data != NULL && parse_telegram_upload(response.data, result);
+  if (!valid && transfer == CURLE_OK && !response.overflow && response.data != NULL && failure != NULL) {
+    *failure = classify_telegram_upload_failure(response.data);
+  }
   free(response.data);
   if (form != NULL) curl_mime_free(form);
   curl_easy_cleanup(curl);
   return valid;
 }
 
-int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result) {
+int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result, MpTelegramUploadFailure *failure) {
+  if (failure != NULL) *failure = MP_TELEGRAM_UPLOAD_FAILURE_GENERIC;
   CURL *curl = curl_easy_init();
   if (curl == NULL) return 0;
   char url[1200];
@@ -229,7 +267,7 @@ int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result) {
   if (form != NULL) curl_mime_free(form);
   curl_easy_cleanup(curl);
   if (valid) return 1;
-  return fallback ? telegram_compatible_upload(app, file, result) : 0;
+  return fallback ? telegram_compatible_upload(app, file, result, failure) : 0;
 }
 
 static int parse_telegram_file_path(const char *text, char *output, size_t output_size) {

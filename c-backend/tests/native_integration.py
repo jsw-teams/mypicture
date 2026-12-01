@@ -56,6 +56,18 @@ class GatewayHandler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(payload)
             return
+        if self.path == "/bottest-bot-token/sendDocument" and self.server.telegram_chat_not_found:
+            payload = json.dumps({
+                "ok": False,
+                "error_code": 400,
+                "description": "Bad Request: chat not found",
+            }).encode()
+            self.send_response(400)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
         if self.path == "/bottest-bot-token/getFile":
             length = int(self.headers.get("Content-Length", "0"))
             post_body = self.rfile.read(length).decode("ascii")
@@ -262,6 +274,7 @@ def main():
         gateway.fail_fetch = False
         gateway.fallback_mode = False
         gateway.cloudflare_1014 = False
+        gateway.telegram_chat_not_found = False
         gateway_thread = threading.Thread(target=gateway.serve_forever, daemon=True)
         gateway_thread.start()
 
@@ -508,6 +521,15 @@ def main():
             assert ("POST", "/bottest-bot-token/sendDocument") in gateway.requests, (
                 "Cloudflare CNAME error 1014 must fall back to the official Telegram Bot API"
             )
+            gateway.cloudflare_1014 = False
+
+            gateway.cloudflare_1014 = True
+            gateway.telegram_chat_not_found = True
+            failed_form, failed_content_type = multipart_file(image_bytes)
+            status, _, body = request_chunked(base, "/upload", failed_form, failed_content_type)
+            assert status == 502
+            assert json.loads(body)["error"] == "Telegram 目标聊天不可访问，请检查 chat ID 并确认机器人已加入目标聊天。"
+            gateway.telegram_chat_not_found = False
             gateway.cloudflare_1014 = False
 
             gateway.fallback_mode = False

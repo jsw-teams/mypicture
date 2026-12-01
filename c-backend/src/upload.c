@@ -336,9 +336,16 @@ static int handle_upload(struct mg_connection *connection, MpApp *app, const str
     (void)snprintf(image.sha256, sizeof(image.sha256), "%s", digest);
     (void)snprintf(image.telegram_chat_id, sizeof(image.telegram_chat_id), "%s", app->config.telegram_chat_id);
     image.size_bytes = size; image.width = width; image.height = height;
-    if (!mp_telegram_upload(app, file, &image) || image.telegram_file_id[0] == '\0') {
+    MpTelegramUploadFailure telegram_failure = MP_TELEGRAM_UPLOAD_FAILURE_GENERIC;
+    if (!mp_telegram_upload(app, file, &image, &telegram_failure) || image.telegram_file_id[0] == '\0') {
+      const char *message = "图片传输失败";
+      if (telegram_failure == MP_TELEGRAM_UPLOAD_FAILURE_CHAT_NOT_FOUND) {
+        message = "Telegram 目标聊天不可访问，请检查 chat ID 并确认机器人已加入目标聊天。";
+      } else if (telegram_failure == MP_TELEGRAM_UPLOAD_FAILURE_PERMISSION) {
+        message = "Telegram 机器人没有向目标聊天发送文件的权限。";
+      }
       clean_uploads(&state);
-      return mp_send_json(connection, 502, upload_error("图片传输失败", batch_id, images));
+      return mp_send_json(connection, 502, upload_error(message, batch_id, images));
     }
     if (image.telegram_unique_id[0] == '\0') (void)snprintf(image.telegram_unique_id, sizeof(image.telegram_unique_id), "%s", image.telegram_file_id);
     if (mp_database_create_image(&app->database, &image) != SQLITE_OK) {

@@ -97,6 +97,12 @@ typedef struct {
   uint32_t hit_buckets[MP_RATE_WINDOW_SECONDS];
 } MpRateSlot;
 
+typedef enum {
+  MP_TELEGRAM_UPLOAD_FAILURE_GENERIC = 0,
+  MP_TELEGRAM_UPLOAD_FAILURE_CHAT_NOT_FOUND,
+  MP_TELEGRAM_UPLOAD_FAILURE_PERMISSION
+} MpTelegramUploadFailure;
+
 typedef struct {
   MpConfig config;
   MpDatabase database;
@@ -139,7 +145,7 @@ json_object *mp_database_get_batch(MpDatabase *database, const char *id, const M
 
 int mp_curl_init(void);
 void mp_curl_shutdown(void);
-int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result);
+int mp_telegram_upload(MpApp *app, const MpUploadFile *file, MpImage *result, MpTelegramUploadFailure *failure);
 int mp_telegram_fetch(MpApp *app, const MpImage *image, const char *output_path);
 int mp_cache_init(MpApp *app);
 void mp_cache_close(MpApp *app);
