@@ -1,11 +1,14 @@
 export default {
   site: {
     title: "MyPicture",
-    tagline: "图片上传与预览",
-    description: "轻量的图片上传与链接预览工具。",
+    url: "https://img.js.gripe",
+    tagline: "图片上传",
+    description: "轻量图片上传与链接生成。",
     language: "zh-CN",
     author: "MyPicture",
-    footer: "图片上传与预览",
+    logo: "/favicon.ico",
+    brandMark: "M",
+    footer: "",
     stylesheets: [{ href: "/upload.css", routes: ["/"] }],
     clientModules: [{ src: "/upload.js", routes: ["/"] }]
   },
@@ -41,8 +44,8 @@ export default {
     incremental: true,
     minifyCss: true
   },
-  server: { host: "127.0.0.1", port: 8997 },
-  editor: { host: "127.0.0.1", port: 8818 },
+  server: { host: "127.0.0.1", port: 8998 },
+  editor: { host: "127.0.0.1", port: 8819 },
   plugins: {
     search: { enabled: false },
     consent: { enabled: false, showBanner: false, version: 1, expiryDays: 180, services: [] },

@@ -147,27 +147,12 @@ int mp_rate_allow(MpApp *app, const char *ip) {
   return 1;
 }
 
-static json_object *mime_types_json(const char *csv) {
-  json_object *array = json_object_new_array();
-  if (array == NULL) return NULL;
-  char copy[sizeof(((MpConfig *)0)->allowed_mimes)];
-  (void)snprintf(copy, sizeof(copy), "%s", csv);
-  char *save = NULL;
-  for (char *part = strtok_r(copy, ",", &save); part != NULL; part = strtok_r(NULL, ",", &save)) {
-    while (isspace((unsigned char)*part)) ++part;
-    size_t length = strlen(part);
-    while (length > 0 && isspace((unsigned char)part[length - 1])) part[--length] = '\0';
-    if (length > 0) json_object_array_add(array, json_object_new_string(part));
-  }
-  return array;
-}
-
 json_object *mp_image_result(const MpApp *app, const MpImage *image, const char *origin) {
   char base[1200];
   if (app->config.media_base_url[0] != '\0') {
     (void)snprintf(base, sizeof(base), "%s", app->config.media_base_url);
   } else {
-    (void)snprintf(base, sizeof(base), "%s/file", origin == NULL ? "" : origin);
+    (void)snprintf(base, sizeof(base), "%s/img", origin == NULL ? "" : origin);
   }
   size_t length = strlen(base);
   while (length > 0 && base[length - 1] == '/') base[--length] = '\0';
@@ -279,6 +264,8 @@ static int send_image_file(struct mg_connection *connection, const MpImage *imag
 }
 
 static int handle_health(struct mg_connection *connection, MpApp *app) {
+  const struct mg_request_info *request = mg_get_request_info(connection);
+  if (request == NULL || strcmp(request->request_method, "GET") != 0) return mp_send_text(connection, 405, "method not allowed\n");
   if (mp_database_ping(&app->database) != SQLITE_OK) return mp_send_text(connection, 503, "storage unavailable\n");
   json_object *body = json_object_new_object();
   json_object *cache = json_object_new_object();
@@ -296,26 +283,6 @@ static int handle_health(struct mg_connection *connection, MpApp *app) {
   } else if (cache != NULL) {
     json_object_put(cache);
   }
-  return mp_send_json(connection, 200, body);
-}
-
-static int handle_bootstrap(struct mg_connection *connection, MpApp *app) {
-  const struct mg_request_info *request = mg_get_request_info(connection);
-  if (request == NULL || strcmp(request->request_method, "GET") != 0) return mp_send_text(connection, 405, "method not allowed\n");
-  json_object *body = json_object_new_object();
-  json_object *upload = json_object_new_object();
-  if (body == NULL || upload == NULL) {
-    if (body != NULL) json_object_put(body);
-    if (upload != NULL) json_object_put(upload);
-    return mp_send_text(connection, 500, "internal server error\n");
-  }
-  json_object_object_add(body, "ok", json_object_new_boolean(1));
-  json_object_object_add(upload, "available", json_object_new_boolean(app->config.telegram_bot_token[0] != '\0' && app->config.telegram_chat_id[0] != '\0'));
-  json_object_object_add(upload, "max_bytes", json_object_new_int64(app->config.upload_max_bytes));
-  json_object_object_add(upload, "max_files", json_object_new_int(MP_MAX_UPLOAD_FILES));
-  json_object_object_add(upload, "mime_types", mime_types_json(app->config.allowed_mimes));
-  json_object_object_add(body, "upload", upload);
-  json_object_object_add(body, "media_base_url", json_object_new_string(app->config.media_base_url));
   return mp_send_json(connection, 200, body);
 }
 
@@ -392,7 +359,6 @@ static int begin_request(struct mg_connection *connection) {
   if (request == NULL || app == NULL || request->local_uri == NULL || request->request_method == NULL) return mp_send_text(connection, 500, "internal server error\n");
   const char *path = request->local_uri;
   if (strcmp(path, "/healthz") == 0) return handle_health(connection, app);
-  if (strcmp(path, "/api/bootstrap") == 0) return handle_bootstrap(connection, app);
   if (strncmp(path, "/api/uploads/", 13) == 0) return handle_batch(connection, app, path + 13);
   if (strncmp(path, "/api/file/", 10) == 0) {
     const char *id = path + 10;

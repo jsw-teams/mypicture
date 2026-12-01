@@ -42,7 +42,7 @@ int mp_config_load(MpConfig *config, const char *path) {
   read_string(root, "cache_dir", config->cache_dir, sizeof(config->cache_dir), "/var/lib/mypicture/cache");
   read_string(root, "tgbots_base_url", config->tgbots_base_url, sizeof(config->tgbots_base_url), "https://gateway.js.gripe/api/v1/tgbots");
   read_string(root, "telegram_api_base_url", config->telegram_api_base_url, sizeof(config->telegram_api_base_url), "https://api.telegram.org");
-  read_string(root, "media_base_url", config->media_base_url, sizeof(config->media_base_url), "https://api.js.gripe/media");
+  read_string(root, "media_base_url", config->media_base_url, sizeof(config->media_base_url), "https://api.js.gripe/img");
   read_string(root, "telegram_bot_token", config->telegram_bot_token, sizeof(config->telegram_bot_token), "");
   read_string(root, "telegram_chat_id", config->telegram_chat_id, sizeof(config->telegram_chat_id), "");
   read_string(root, "allowed_mimes", config->allowed_mimes, sizeof(config->allowed_mimes), "image/png,image/jpeg,image/gif,image/webp");

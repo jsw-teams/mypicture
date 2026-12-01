@@ -332,7 +332,7 @@ def main():
             "cache_max_bytes": 2097152,
             "tgbots_base_url": f"http://127.0.0.1:{gateway.server_port}/gateway",
             "telegram_api_base_url": f"http://127.0.0.1:{gateway.server_port}",
-            "media_base_url": "https://api.js.gripe/media",
+            "media_base_url": "https://api.js.gripe/img",
             "telegram_bot_token": "test-bot-token",
             "telegram_chat_id": "test-chat-id",
             "upload_max_bytes": 1048576,
@@ -369,10 +369,12 @@ def main():
             )
             rss_sampler.start()
 
-            status, headers, body = request(base, "/api/bootstrap")
-            bootstrap = json.loads(body)
-            assert status == 200 and bootstrap["upload"]["available"] is True
+            status, headers, body = request(base, "/healthz")
+            health = json.loads(body)
+            assert status == 200 and health["ok"] is True
             assert headers.get("X-Content-Type-Options") == "nosniff"
+            status, _, _ = request(base, "/api/bootstrap")
+            assert status == 404
             status, _, body = request(base, f"/api/uploads/{legacy_batch_id}")
             assert status == 200 and json.loads(body)["images"][0]["id"] == "aaaaaaaaaaaaaaaa"
             status, _, body = request(base, "/api/file/aaaaaaaaaaaaaaaa/info")
@@ -400,7 +402,7 @@ def main():
             assert status == 200 and body == image_bytes
             assert gateway.fetches.get("legacy-file-id") == 1, "C should read and serve records from the existing SQLite schema"
             with concurrent.futures.ThreadPoolExecutor(max_workers=24) as executor:
-                health_results = list(executor.map(lambda _: request(base, "/api/bootstrap"), range(120)))
+                health_results = list(executor.map(lambda _: request(base, "/healthz"), range(120)))
             assert all(result[0] == 200 and json.loads(result[2])["ok"] for result in health_results)
             metadata_round_rates = []
             metadata_round_elapsed_ms = []
@@ -444,7 +446,7 @@ def main():
             image = uploaded["images"][0]
             assert image["name"] == "sample.png" and image["mime_type"] == "image/png"
             assert image["width"] == 2 and image["height"] == 1
-            assert image["url"] == f"https://api.js.gripe/media/{image['id']}"
+            assert image["url"] == f"https://api.js.gripe/img/{image['id']}"
             image_id = image["id"]
 
             unicode_form, unicode_content_type = multipart_file(image_bytes, "屏幕截图 2026-12-01 082915.png")
@@ -675,9 +677,9 @@ def main():
 
             summary = {
                 "passed": True,
-                "routes": 6,
+                "routes": 5,
                 "existing_sqlite_schema": True,
-                "bootstrap_concurrency": 120,
+                "health_concurrency": 120,
                 "metadata_read_rounds": len(metadata_round_rates),
                 "metadata_read_requests_per_round": 120,
                 "metadata_read_concurrency": 24,

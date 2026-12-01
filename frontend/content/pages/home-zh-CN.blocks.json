@@ -13,7 +13,7 @@
       "props": {
         "id": "mp-upload-app",
         "className": "container-xxl",
-        "aria-label": "图片上传与预览工具",
+        "aria-label": "图片上传与已上传图片预览",
         "attributes": {
           "data-mp-app": "true",
           "data-api-base": "https://api.js.gripe"
@@ -37,14 +37,14 @@
           "id": "mp-workspace",
           "type": "container",
           "props": {
-            "className": "row g-4 mp-workspace"
+            "className": "mp-workspace"
           },
           "children": [
             {
               "id": "mp-upload-column",
               "type": "section",
               "props": {
-                "className": "col-12 col-lg-7"
+                "className": "mp-upload-column"
               },
               "children": [
                 {
@@ -54,6 +54,81 @@
                     "className": "mp-panel mp-upload-panel"
                   },
                   "children": [
+                    {
+                      "id": "mp-motion-toggle",
+                      "type": "button",
+                      "props": {
+                        "className": "mp-motion-toggle",
+                      "text": "减少动态效果",
+                        "aria-label": "减少动态效果",
+                        "title": "减少动态效果",
+                        "attributes": {
+                          "data-mp-motion": "true",
+                          "aria-pressed": "false"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "mp-motion-icon",
+                          "type": "icon",
+                          "props": {
+                            "name": "player-pause",
+                            "size": 19
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
+                    {
+                      "id": "mp-gallery",
+                      "type": "container",
+                      "props": {
+                        "className": "mp-gallery",
+                        "attributes": {
+                          "aria-label": "精选图片展示",
+                          "data-mp-gallery": "true"
+                        }
+                      },
+                      "children": [
+                        {
+                          "id": "mp-gallery-bear",
+                          "type": "image",
+                          "props": {
+                            "src": "/gallery/bear-creek.webp",
+                            "alt": "台湾黑熊在溪边林地中行走",
+                            "className": "mp-gallery-card mp-gallery-card--bear",
+                            "loading": "eager",
+                            "width": 820,
+                            "height": 615
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": "mp-gallery-arch",
+                          "type": "image",
+                          "props": {
+                            "src": "/gallery/terracotta-arch.webp",
+                            "alt": "暖色陶土拱门与庭院光影",
+                            "className": "mp-gallery-card mp-gallery-card--arch",
+                            "width": 820,
+                            "height": 615
+                          },
+                          "children": []
+                        },
+                        {
+                          "id": "mp-gallery-leaves",
+                          "type": "image",
+                          "props": {
+                            "src": "/gallery/autumn-leaves.webp",
+                            "alt": "秋日阳光下的枝叶",
+                            "className": "mp-gallery-card mp-gallery-card--leaves",
+                            "width": 820,
+                            "height": 615
+                          },
+                          "children": []
+                        }
+                      ]
+                    },
                     {
                       "id": "mp-dropzone",
                       "type": "custom",
@@ -82,7 +157,7 @@
                           "type": "heading",
                           "props": {
                             "level": 2,
-                            "text": "拖放图片到这里"
+                            "text": "拖放图片"
                           },
                           "children": []
                         },
@@ -90,7 +165,7 @@
                           "id": "mp-drop-copy",
                           "type": "text",
                           "props": {
-                            "text": "或点击选择图片，支持 PNG、JPEG、GIF 和 WebP"
+                            "text": "PNG、JPG、GIF、WebP"
                           },
                           "children": []
                         }
@@ -110,11 +185,13 @@
                           "id": "mp-choose",
                           "type": "button",
                           "props": {
-                            "text": "选择图片",
+                            "text": "选图",
                             "className": "mp-action-button mp-action-button--secondary",
                             "attributes": {
                               "data-mp-action": "choose"
-                            }
+                            },
+                            "aria-label": "选择图片",
+                            "title": "选择图片"
                           },
                           "children": [
                             {
@@ -136,7 +213,9 @@
                             "className": "mp-action-button mp-action-button--quiet",
                             "attributes": {
                               "data-mp-action": "clear"
-                            }
+                            },
+                            "aria-label": "清空所选图片",
+                            "title": "清空所选图片"
                           },
                           "children": [
                             {
@@ -154,12 +233,14 @@
                           "id": "mp-upload",
                           "type": "button",
                           "props": {
-                            "text": "上传并生成链接",
+                            "text": "上传",
                             "disabled": true,
                             "className": "mp-action-button mp-action-button--primary",
                             "attributes": {
                               "data-mp-action": "upload"
-                            }
+                            },
+                            "aria-label": "开始上传",
+                            "title": "开始上传"
                           },
                           "children": [
                             {
@@ -177,12 +258,14 @@
                           "id": "mp-cancel",
                           "type": "button",
                           "props": {
-                            "text": "取消上传",
+                            "text": "取消",
                             "hidden": true,
                             "className": "mp-action-button mp-action-button--quiet",
                             "attributes": {
                               "data-mp-action": "cancel"
-                            }
+                            },
+                            "aria-label": "取消上传",
+                            "title": "取消上传"
                           },
                           "children": [
                             {
@@ -207,7 +290,7 @@
                         "attributes": {
                           "data-mp-limit": "true"
                         },
-                        "text": "单张最大 20 MB，每次最多选择 10 张"
+                        "text": "每张最多 15 MB，单次最多 10 张"
                       },
                       "children": []
                     },
@@ -238,7 +321,8 @@
                           "aria-label": "上传进度",
                           "aria-valuemin": "0",
                           "aria-valuemax": "100",
-                          "data-mp-progress": "true"
+                          "data-mp-progress": "true",
+                          "aria-valuetext": "0%"
                         }
                       },
                       "children": [
@@ -271,84 +355,6 @@
                   ]
                 }
               ]
-            },
-            {
-              "id": "mp-preview-column",
-              "type": "section",
-              "props": {
-                "className": "col-12 col-lg-5"
-              },
-              "children": [
-                {
-                  "id": "mp-preview-panel",
-                  "type": "container",
-                  "props": {
-                    "className": "mp-panel mp-preview-panel"
-                  },
-                  "children": [
-                    {
-                      "id": "mp-preview-title",
-                      "type": "heading",
-                      "props": {
-                        "level": 2,
-                        "text": "本地预览"
-                      },
-                      "children": []
-                    },
-                    {
-                      "id": "mp-preview",
-                      "type": "container",
-                      "props": {
-                        "id": "mp-preview",
-                        "className": "mp-preview",
-                        "attributes": {
-                          "data-mp-preview": "true"
-                        }
-                      },
-                      "children": [
-                        {
-                          "id": "mp-preview-empty",
-                          "type": "container",
-                          "props": {
-                            "className": "mp-preview-empty",
-                            "attributes": {
-                              "data-mp-preview-empty": "true"
-                            }
-                          },
-                          "children": [
-                            {
-                              "id": "mp-preview-icon",
-                              "type": "icon",
-                              "props": {
-                                "name": "photo",
-                                "size": 30
-                              },
-                              "children": []
-                            },
-                            {
-                              "id": "mp-preview-empty-text",
-                              "type": "text",
-                              "props": {
-                                "text": "选择图片后在这里预览"
-                              },
-                              "children": []
-                            }
-                          ]
-                        }
-                      ]
-                    },
-                    {
-                      "id": "mp-preview-note",
-                      "type": "text",
-                      "props": {
-                        "className": "mp-preview-note",
-                        "text": "预览在本机生成，选择上传后才会传输到图床。"
-                      },
-                      "children": []
-                    }
-                  ]
-                }
-              ]
             }
           ]
         },
@@ -370,7 +376,7 @@
               "type": "heading",
               "props": {
                 "level": 2,
-                "text": "已上传图片"
+                "text": "已上传"
               },
               "children": []
             },
