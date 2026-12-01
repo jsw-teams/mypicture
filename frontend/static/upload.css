@@ -1,4 +1,4 @@
-#mp-upload-app {
+.mp-app {
   --mp-ink: #2b2520;
   --mp-muted: #746b61;
   --mp-paper: #f2eadd;
@@ -12,7 +12,7 @@
   color: var(--mp-ink);
 }
 
-#mp-file-input {
+.mp-app [data-mp-files] {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -25,8 +25,8 @@
 
 #mp-upload-app [hidden] { display: none !important; }
 
-#mp-file-input:focus-visible + #mp-workspace #mp-dropzone,
-#mp-dropzone:focus-visible {
+.mp-app [data-mp-files]:focus-visible ~ .mp-workspace [data-mp-dropzone],
+[data-mp-dropzone]:focus-visible {
   outline: 3px solid var(--ep-color-focus);
   outline-offset: 4px;
 }
@@ -151,24 +151,17 @@
   to { transform: translateY(-7px) rotate(.35deg); }
 }
 
-.mp-dropzone {
+.mp-upload-tray {
   position: relative;
-  display: grid;
-  grid-template-columns: 64px minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-items: center;
-  gap: .25rem 1.15rem;
-  min-height: 156px;
   overflow: hidden;
-  padding: 1.35rem clamp(1.15rem, 3vw, 2.25rem);
+  padding: .65rem;
   border: 1px dashed #b8a58e;
   border-radius: 3px 30px 3px 30px;
   background: linear-gradient(112deg, #fcf9f2 0%, #f0e6d8 100%);
-  cursor: pointer;
   transition: background-color 220ms ease, border-color 220ms ease, transform 220ms ease;
 }
 
-.mp-dropzone::after {
+.mp-upload-tray::after {
   position: absolute;
   inset-block: 0;
   inset-inline-end: 0;
@@ -176,13 +169,38 @@
   background: linear-gradient(180deg, #bd8057, #8d4c31);
   opacity: .72;
   content: "";
+  pointer-events: none;
 }
 
-.mp-dropzone:hover,
-.mp-dropzone.is-dragging {
+.mp-upload-tray:hover,
+.mp-upload-tray.is-dragging {
   border-color: var(--mp-copper);
   background: linear-gradient(112deg, #fffdf8 0%, #ead9c5 100%);
   transform: translateY(-2px);
+}
+
+.mp-dropzone {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: .25rem 1.15rem;
+  min-height: 138px;
+  padding: 1.1rem clamp(1rem, 2.5vw, 1.8rem);
+  cursor: pointer;
+  transition: min-height 220ms ease, padding 220ms ease;
+}
+
+.mp-upload-tray.has-files .mp-dropzone {
+  min-height: 86px;
+  padding-block: .5rem .8rem;
+}
+
+.mp-upload-tray.has-files .mp-drop-icon {
+  width: 48px;
+  height: 48px;
+  padding: 11px;
 }
 
 .mp-drop-icon {
@@ -198,7 +216,7 @@
   color: #f7efe3;
 }
 
-#mp-drop-title {
+.mp-drop-title {
   grid-column: 2;
   margin: 0;
   color: var(--mp-ink);
@@ -206,7 +224,7 @@
   font-weight: 690;
 }
 
-#mp-drop-copy {
+.mp-drop-copy {
   grid-column: 2;
   margin: 0;
   color: var(--mp-muted);
@@ -332,15 +350,65 @@
   to { transform: translateX(230%); }
 }
 
-.mp-selection { margin-block-start: .75rem; }
+.mp-selection {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: .7rem;
+  margin: .2rem .15rem .15rem;
+}
+
+.mp-selection:empty { display: none; }
 
 .mp-item {
+  position: relative;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: .85rem;
-  padding: .8rem .15rem;
-  border-block-end: 1px solid var(--mp-line);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid rgb(74 55 37 / 16%);
+  border-radius: 3px 18px 3px 3px;
+  background: var(--mp-paper-light);
+  box-shadow: 0 8px 18px rgb(53 40 28 / 9%);
+  animation: mp-result-enter 420ms cubic-bezier(.18, .76, .24, 1) both;
+}
+
+.mp-item-image,
+.mp-item-image-placeholder {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  background: var(--mp-paper);
+}
+
+.mp-item-image-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--mp-copper);
+}
+
+.mp-item-copy { padding: .6rem .65rem .7rem; }
+
+.mp-item-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.mp-item-remove {
+  position: absolute;
+  inset-block-start: .4rem;
+  inset-inline-end: .4rem;
+  z-index: 1;
+  width: 36px;
+  min-width: 36px;
+  height: 36px;
+  min-height: 36px;
+  border-color: rgb(255 254 250 / 86%);
+  background: rgb(255 254 250 / 94%);
+  box-shadow: 0 2px 8px rgb(43 37 32 / 18%);
 }
 
 .mp-item-copy,
@@ -357,7 +425,6 @@
 
 .mp-meta { overflow-wrap: anywhere; color: var(--mp-muted); font-size: .82rem; }
 
-.mp-item-remove,
 .mp-result-copy-button { width: 42px; min-width: 42px; height: 42px; min-height: 42px; }
 
 .mp-results-panel {
@@ -408,7 +475,7 @@
 }
 
 @media (max-width: 760px) {
-  #mp-upload-app { margin-block-start: 1rem; }
+  .mp-app { margin-block-start: 1rem; }
   .mp-intro { grid-template-columns: 1fr; gap: 1.4rem; margin-block-end: 1.6rem; }
   .mp-intro-copy { padding-inline: 0; }
   .mp-title { max-width: 10ch; font-size: clamp(2.6rem, 9vw, 4rem); }
@@ -416,11 +483,18 @@
 }
 
 @media (max-width: 480px) {
-  #mp-upload-app { padding-inline: .85rem; }
+  .mp-app { padding-inline: .85rem; }
   .mp-gallery { grid-template-columns: minmax(0, 1.1fr) minmax(90px, .9fr); height: 226px; gap: .5rem; }
-  .mp-dropzone { grid-template-columns: 50px minmax(0, 1fr); gap: .2rem .8rem; min-height: 128px; padding: 1rem; border-radius: 3px 22px 3px 22px; }
+  .mp-upload-tray { padding: .45rem; border-radius: 3px 22px 3px 22px; }
+  .mp-dropzone { grid-template-columns: 50px minmax(0, 1fr); gap: .2rem .8rem; min-height: 120px; padding: .8rem; }
+  .mp-upload-tray.has-files .mp-dropzone { min-height: 76px; }
   .mp-drop-icon { width: 48px; height: 48px; padding: 12px; }
-  #mp-drop-copy { font-size: .8rem; }
+  .mp-drop-copy { font-size: .8rem; }
+  .mp-selection { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: .5rem; margin-inline: .1rem; }
+  .mp-item-copy { padding: .45rem; }
+  .mp-item-name { font-size: .78rem; }
+  .mp-item .mp-meta { font-size: .7rem; }
+  .mp-item-remove { width: 32px; min-width: 32px; height: 32px; min-height: 32px; }
   .mp-actions { padding-block-start: .75rem; }
   .mp-result { grid-template-columns: 68px minmax(0, 1fr) auto; gap: .65rem; }
   .mp-result > a,
@@ -432,7 +506,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .mp-gallery-card,
-  .mp-result { animation: none !important; opacity: 1 !important; translate: none !important; transform: none !important; }
+  .mp-result,
+  .mp-item { animation: none !important; opacity: 1 !important; translate: none !important; transform: none !important; }
+  .mp-upload-tray,
   .mp-dropzone,
   .mp-action-button,
   .mp-item-remove,

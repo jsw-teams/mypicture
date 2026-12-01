@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "name": "mp-results",
+  "title": "上传结果",
+  "elements": [
+    {
+      "id": "mp-results",
+      "type": "section",
+      "props": {
+        "id": "mp-results",
+        "className": "mp-results-panel",
+        "hidden": true,
+        "aria-labelledby": "mp-results-title",
+        "attributes": {
+          "data-mp-results": "true"
+        }
+      },
+      "children": [
+        {
+          "id": "mp-results-title",
+          "type": "heading",
+          "props": {
+            "level": 2,
+            "text": "已上传"
+          },
+          "children": []
+        },
+        {
+          "id": "mp-result-list",
+          "type": "container",
+          "props": {
+            "id": "mp-result-list",
+            "className": "mp-result-list",
+            "attributes": {
+              "data-mp-result-list": "true"
+            },
+            "role": "list"
+          },
+          "children": []
+        }
+      ]
+    }
+  ]
+}

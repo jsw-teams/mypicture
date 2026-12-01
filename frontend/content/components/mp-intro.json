@@ -1,0 +1,105 @@
+{
+  "version": 1,
+  "name": "mp-intro",
+  "title": "品牌介绍与图片画廊",
+  "elements": [
+    {
+      "id": "mp-intro",
+      "type": "container",
+      "props": {
+        "className": "mp-intro"
+      },
+      "children": [
+        {
+          "id": "mp-intro-copy",
+          "type": "container",
+          "props": {
+            "className": "mp-intro-copy"
+          },
+          "children": [
+            {
+              "id": "mp-eyebrow",
+              "type": "text",
+              "props": {
+                "className": "mp-eyebrow",
+                "text": "图片分享工具"
+              },
+              "children": []
+            },
+            {
+              "id": "mp-title",
+              "type": "heading",
+              "props": {
+                "level": 1,
+                "className": "mp-title",
+                "text": "让图片，轻装出发"
+              },
+              "children": []
+            },
+            {
+              "id": "mp-subtitle",
+              "type": "text",
+              "props": {
+                "className": "mp-subtitle",
+                "text": "上传后，复制链接即可分享。"
+              },
+              "children": []
+            }
+          ]
+        },
+        {
+          "id": "mp-gallery",
+          "type": "container",
+          "props": {
+            "className": "mp-gallery",
+            "attributes": {
+              "aria-label": "精选图片展示",
+              "data-mp-gallery": "true"
+            }
+          },
+          "children": [
+            {
+              "id": "mp-gallery-bear",
+              "type": "image",
+              "props": {
+                "src": "/gallery/bear-creek.webp",
+                "alt": "台湾黑熊在溪边林地中行走",
+                "className": "mp-gallery-card mp-gallery-card--bear",
+                "loading": "eager",
+                "width": 820,
+                "height": 615
+              },
+              "children": []
+            },
+            {
+              "id": "mp-gallery-arch",
+              "type": "image",
+              "props": {
+                "src": "/gallery/terracotta-arch.webp",
+                "alt": "暖色陶土拱门与庭院光影",
+                "className": "mp-gallery-card mp-gallery-card--arch",
+                "loading": "lazy",
+                "width": 820,
+                "height": 615
+              },
+              "children": []
+            },
+            {
+              "id": "mp-gallery-leaves",
+              "type": "image",
+              "props": {
+                "src": "/gallery/autumn-leaves.webp",
+                "alt": "秋日阳光下的枝叶",
+                "className": "mp-gallery-card mp-gallery-card--leaves",
+                "loading": "lazy",
+                "width": 820,
+                "height": 615
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

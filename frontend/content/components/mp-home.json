@@ -1,0 +1,126 @@
+{
+  "version": 1,
+  "name": "mp-home",
+  "title": "MyPicture 页面组合",
+  "parameters": {
+    "apiBase": "https://api.js.gripe"
+  },
+  "elements": [
+    {
+      "id": "mp-upload-app",
+      "type": "section",
+      "props": {
+        "id": "mp-upload-app",
+        "className": "mp-app",
+        "aria-label": "MyPicture 图片上传与预览",
+        "attributes": {
+          "data-mp-app": "true",
+          "data-api-base": "{{apiBase}}"
+        }
+      },
+      "children": [
+        {
+          "id": "mp-file-input",
+          "type": "input",
+          "props": {
+            "id": "mp-file-input",
+            "inputType": "file",
+            "aria-label": "选择要上传的图片",
+            "attributes": {
+              "data-mp-files": "true"
+            }
+          },
+          "children": []
+        },
+        {
+          "id": "mp-workspace",
+          "type": "container",
+          "props": {
+            "className": "mp-workspace"
+          },
+          "children": [
+            {
+              "id": "mp-upload-column",
+              "type": "section",
+              "props": {
+                "className": "mp-upload-column"
+              },
+              "children": [
+                {
+                  "id": "mp-upload-panel",
+                  "type": "container",
+                  "props": {
+                    "className": "mp-panel"
+                  },
+                  "children": [
+                    {
+                      "id": "mp-intro-instance",
+                      "type": "component",
+                      "props": {
+                        "component": "mp-intro"
+                      },
+                      "children": []
+                    },
+                    {
+                      "id": "mp-upload-controls-instance",
+                      "type": "component",
+                      "props": {
+                        "component": "mp-upload-controls"
+                      },
+                      "children": []
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "id": "mp-results",
+          "type": "section",
+          "props": {
+            "id": "mp-results",
+            "className": "mp-results-panel",
+            "hidden": true,
+            "aria-labelledby": "mp-results-title",
+            "attributes": {
+              "data-mp-results": "true"
+            }
+          },
+          "children": [
+            {
+              "id": "mp-results-title",
+              "type": "heading",
+              "props": {
+                "level": 2,
+                "text": "已上传"
+              },
+              "children": []
+            },
+            {
+              "id": "mp-result-list",
+              "type": "container",
+              "props": {
+                "id": "mp-result-list",
+                "className": "mp-result-list",
+                "attributes": {
+                  "data-mp-result-list": "true"
+                },
+                "role": "list"
+              },
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mp-results-instance",
+      "type": "component",
+      "props": {
+        "component": "mp-results"
+      },
+      "children": []
+    }
+  ]
+}
